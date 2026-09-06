@@ -413,16 +413,6 @@ export default function Dashboard() {
                         <span className="font-semibold text-sm text-zinc-100 truncate">
                           {tx.transactionName}
                         </span>
-                        <span
-                          className={cn(
-                            "text-[10px] font-bold px-1.5 py-0.5 rounded border",
-                            badgeColors.bg,
-                            badgeColors.text,
-                            badgeColors.border
-                          )}
-                        >
-                          {tx.owner}
-                        </span>
                       </div>
                       <p className="text-xs text-zinc-500">
                         {tx.transactionDate.toLocaleDateString("en-US", {
