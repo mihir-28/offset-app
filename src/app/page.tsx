@@ -537,7 +537,7 @@ export default function Dashboard() {
                       setQuickDepositError((error as Error).message || "Invalid deposit expression.");
                     }
                   }}
-                  placeholder="0.00"
+                  placeholder="100+50*2"
                   className="bg-zinc-900 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 rounded-lg h-9 text-xs"
                 />
                 {quickDepositError && <p className="text-[10px] text-red-400">{quickDepositError}</p>}

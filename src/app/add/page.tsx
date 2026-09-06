@@ -352,7 +352,7 @@ export default function AddTransactionPage() {
               Deposit (₹)
             </label>
             <AmountInput
-              placeholder="0.00"
+              placeholder="100+50*2"
               value={depositExpression}
               onValueChange={(next) => {
                 setDepositExpression(next);
