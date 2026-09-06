@@ -149,3 +149,129 @@
     -webkit-transform: translateZ(0);
     transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
+
+/* The mobile dock owns its material; other panels keep their quieter finish. */
+.dock-position {
+    position: fixed;
+    inset-inline: 0;
+    bottom: calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    z-index: 40;
+    padding-inline: 16px;
+    pointer-events: none;
+}
+
+.dock-shell {
+    --dock-light-x: 50%;
+    display: flex;
+    gap: 14px;
+    width: 100%;
+    max-width: 384px;
+    height: 64px;
+    margin-inline: auto;
+    pointer-events: auto;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.dock-glass {
+    position: relative;
+    border-radius: 999px;
+    background: rgba(24, 25, 30, 0.62);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    backdrop-filter: blur(24px) saturate(170%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.32),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.09),
+        inset 1px 0 0 rgba(255, 255, 255, 0.12),
+        inset -1px 0 0 rgba(255, 255, 255, 0.12),
+        0 8px 24px rgba(0, 0, 0, 0.28),
+        0 2px 5px rgba(0, 0, 0, 0.18);
+}
+
+.dock-glass::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(ellipse at var(--dock-light-x) 0%, rgba(255, 255, 255, 0.19), transparent 65%);
+}
+
+.dock-main {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    gap: 4px;
+    padding: 7px;
+}
+
+.dock-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 48px;
+    border-radius: 999px;
+    color: #d4d4d8;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: pan-y;
+}
+
+.dock-add {
+    flex: 0 0 64px;
+    padding: 7px;
+}
+
+.dock-lens {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.07) 55%, rgba(255, 255, 255, 0.13));
+    box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.48),
+        inset 0 -1px 1px rgba(255, 255, 255, 0.16),
+        inset 1px 0 1px rgba(255, 255, 255, 0.19),
+        inset -1px 0 1px rgba(255, 255, 255, 0.19),
+        0 3px 8px rgba(0, 0, 0, 0.16);
+}
+
+.dock-add .dock-lens { inset: 7px; }
+
+.dock-link-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    height: 100%;
+    min-height: 48px;
+}
+
+.dock-label { font-size: 9px; font-weight: 600; line-height: 1.2; }
+.dock-link[aria-current="page"] { color: #fff; }
+.dock-link:focus-visible { outline: 2px solid #93c5fd; outline-offset: 3px; }
+
+@media (hover: hover) {
+    .dock-link:hover { color: #fff; background-color: rgba(255, 255, 255, 0.06); }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .dock-glass { background: #24252b; }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .dock-glass { background: #202126; backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .dock-glass::before { display: none; }
+    .dock-lens { background: #484950; outline: 1px solid #a1a1aa; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dock-glass::before { background: none; }
+}

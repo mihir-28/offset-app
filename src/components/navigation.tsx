@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import { LayoutDashboard, CreditCard, History, LogOut, Plus } from "lucide-react";
-import { motion } from "framer-motion";
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { useAuth } from "../context/auth-context";
 import { BrandMark } from "./brand-mark";
 import { CardSwitcher } from "./card-switcher";
@@ -113,103 +114,169 @@ export function Sidebar() {
 
 export function BottomNav() {
   const pathname = usePathname();
+  const router = useRouter();
+  const reduceMotion = useReducedMotion();
+  const [preview, setPreview] = useState<{ path: string; index: number } | null>(null);
+  const gestureRef = useRef<{ pointerId: number; x: number; y: number; index: number; dragging: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
   const activeIndex = allNavItems.findIndex(
     (item) => pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href))
   );
+  const selectedIndex = preview?.path === pathname ? preview.index : activeIndex;
+  const lensTransition = reduceMotion
+    ? { duration: 0 }
+    : { type: "spring" as const, stiffness: 440, damping: 36, mass: 0.8 };
 
-  return (
-    <div className="md:hidden fixed bottom-6 inset-x-0 z-40 flex justify-center px-4 pointer-events-none">
-      <div
-        className="relative flex items-center gap-3.5 max-w-sm w-full pointer-events-auto h-16"
-        style={{ containerType: "inline-size" }}
+  const renderItem = (item: (typeof allNavItems)[number], index: number) => {
+    const Icon = item.icon;
+    const isActive = selectedIndex === index;
+    const isAdd = item.href === "/add";
+    const iconColors = ["text-[#f472b6]", "text-[#64d2ff]", "text-[#34d399]", "text-[#b58dfa]"];
+
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        data-dock-index={index}
+        draggable={false}
+        onNavigate={() => setPreview({ path: pathname, index })}
+        aria-current={activeIndex === index ? "page" : undefined}
+        aria-label={isAdd ? "Add transaction" : item.label}
+        className={`dock-link ${isAdd ? "dock-add dock-glass" : "flex-1"}`}
       >
-        {/* Glass Panel Background for Main Navigation Pill */}
-        <div
-          className="absolute left-0 top-0 bottom-0 w-[calc(100%-78px)] glass-panel backdrop-blur-sm shadow-2xl border border-white/10 rounded-full! pointer-events-none"
-          style={{ zIndex: 0 }}
-        />
-
-        {/* Glass Panel Background for Solo Add Button */}
-        <div
-          className="absolute right-0 top-0 bottom-0 w-16 glass-panel backdrop-blur-sm shadow-2xl border border-white/10 rounded-full! pointer-events-none"
-          style={{ zIndex: 0 }}
-        />
-
-        {/* Active background capsule with GPU-accelerated translate3d */}
-        {activeIndex !== -1 && (
-          <div
-            className="absolute bg-white/15 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_1px_2px_rgba(0,0,0,0.15)] rounded-full transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-[transform,width,height] pointer-events-none"
-            style={{
-              zIndex: 1,
-              height: "48px",
-              width: activeIndex === 3 ? "48px" : "calc((100cqw - 114px) / 3)",
-              top: "8px",
-              transform:
-                activeIndex === 3
-                  ? "translate3d(calc(100cqw - 56px), 0, 0)"
-                  : `translate3d(calc(12px + ${activeIndex} * (100cqw - 114px) / 3 + ${activeIndex} * 6px), 0, 0)`,
-            }}
+        {isActive && (
+          <motion.span
+            aria-hidden="true"
+            layoutId={reduceMotion ? undefined : "dock-lens"}
+            className="dock-lens"
+            initial={false}
+            transition={lensTransition}
           />
         )}
-
-        {/* Main Navigation Pill Content Wrapper */}
-        <div
-          className="relative flex-1 flex items-center gap-1.5 px-3 py-2 rounded-full! justify-between"
-          style={{ zIndex: 2 }}
+        <motion.span
+          className="dock-link-content"
+          initial={false}
+          animate={{ scale: isActive && !reduceMotion ? 1.04 : 1 }}
+          whileTap={reduceMotion ? undefined : { scale: 0.92 }}
+          transition={lensTransition}
         >
-          {mainNavItems.map((item, index) => {
-            const Icon = item.icon;
-            const isActive = activeIndex === index;
+          <Icon
+            aria-hidden="true"
+            className={`${isAdd ? "h-6 w-6" : "h-[22px] w-[22px]"} ${iconColors[index]}`}
+            strokeWidth={isActive ? 2.25 : 1.8}
+          />
+          {!isAdd && (
+            <span className="dock-label">{item.label.replace("Dashboard", "Home")}</span>
+          )}
+        </motion.span>
+      </Link>
+    );
+  };
 
-            // Color mapping for icons
-            let iconColor = "text-zinc-400";
-            if (item.label === "Dashboard") {
-              iconColor = isActive ? "text-[#f472b6]" : "text-[#f472b6]/50";
-            } else if (item.label === "Transactions") {
-              iconColor = isActive ? "text-[#64d2ff]" : "text-[#64d2ff]/50";
-            } else if (item.label === "Statements") {
-              iconColor = isActive ? "text-[#34d399]" : "text-[#34d399]/50";
+  return (
+    <nav aria-label="Main navigation" className="dock-position md:hidden">
+      <LayoutGroup id="mobile-dock">
+        <div
+          className="dock-shell"
+          onPointerDown={(event) => {
+            if (!event.isPrimary || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            suppressClickRef.current = false;
+            const link = (event.target as HTMLElement).closest<HTMLElement>("[data-dock-index]");
+            if (!link) return;
+            const index = Number(link.dataset.dockIndex);
+            gestureRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, index, dragging: false };
+            setPreview({ path: pathname, index });
+          }}
+          onPointerMove={(event) => {
+            const bounds = event.currentTarget.getBoundingClientRect();
+            if (!reduceMotion) {
+              const x = Math.max(0, Math.min(100, (event.clientX - bounds.left) / bounds.width * 100));
+              event.currentTarget.style.setProperty("--dock-light-x", `${x}%`);
             }
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`relative flex-1 flex flex-col items-center justify-center py-2 px-1 rounded-full transition-all duration-300 cursor-pointer ${
-                  isActive ? "text-[#fbdf93] font-bold" : "text-[#fbdf93]/50 hover:text-[#fbdf93]/80"
-                }`}
-                style={isActive ? { textShadow: "0 0 8px rgba(251, 223, 147, 0.25)" } : undefined}
-              >
-                <Icon
-                  className={`w-5.5 h-5.5 transition-all duration-300 ${iconColor} ${
-                    isActive ? "scale-110 drop-shadow-[0_0_6px_rgba(251, 223, 147, 0.15)]" : "scale-100"
-                  }`}
-                />
-                <span className="text-[8px] mt-0.5 font-bold uppercase tracking-wider scale-90">
-                  {item.label.replace("Dashboard", "Home")}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-
-        {/* Solo Add Button Content Wrapper */}
-        <div
-          className="relative w-16 h-16 flex items-center justify-center shrink-0"
-          style={{ zIndex: 2 }}
+            const gesture = gestureRef.current;
+            if (!gesture || gesture.pointerId !== event.pointerId) return;
+            const dx = Math.abs(event.clientX - gesture.x);
+            const dy = Math.abs(event.clientY - gesture.y);
+            if (!gesture.dragging) {
+              if (dy > 8 && dy > dx) {
+                gestureRef.current = null;
+                setPreview(null);
+                return;
+              }
+              if (dx < 6) return;
+              gesture.dragging = true;
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }
+            // Choose the nearest tab, including the gap before the Add button.
+            let nearestIndex = gesture.index;
+            let nearestDistance = Infinity;
+            event.currentTarget.querySelectorAll<HTMLElement>("[data-dock-index]").forEach((link) => {
+              const rect = link.getBoundingClientRect();
+              const distance = Math.abs(event.clientX - (rect.left + rect.width / 2));
+              if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearestIndex = Number(link.dataset.dockIndex);
+              }
+            });
+            if (gesture.index !== nearestIndex) {
+              gesture.index = nearestIndex;
+              setPreview({ path: pathname, index: nearestIndex });
+            }
+          }}
+          onPointerLeave={(event) => {
+            event.currentTarget.style.removeProperty("--dock-light-x");
+            if (gestureRef.current && !gestureRef.current.dragging) {
+              gestureRef.current = null;
+              setPreview(null);
+            }
+          }}
+          onPointerUp={(event) => {
+            if (event.pointerType !== "mouse") event.currentTarget.style.removeProperty("--dock-light-x");
+            const gesture = gestureRef.current;
+            if (!gesture || gesture.pointerId !== event.pointerId) return;
+            gestureRef.current = null;
+            if (gesture.dragging) {
+              suppressClickRef.current = true;
+              const bounds = event.currentTarget.getBoundingClientRect();
+              const inside = event.clientX >= bounds.left && event.clientX <= bounds.right && event.clientY >= bounds.top && event.clientY <= bounds.bottom;
+              if (inside) {
+                router.push(allNavItems[gesture.index].href);
+              } else {
+                setPreview(null);
+              }
+              if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+            }
+          }}
+          onPointerCancel={(event) => {
+            gestureRef.current = null;
+            setPreview(null);
+            event.currentTarget.style.removeProperty("--dock-light-x");
+          }}
+          onLostPointerCapture={() => {
+            if (gestureRef.current) {
+              gestureRef.current = null;
+              setPreview(null);
+            }
+          }}
+          onClickCapture={(event) => {
+            if (suppressClickRef.current && event.detail !== 0) {
+              event.preventDefault();
+              event.stopPropagation();
+              suppressClickRef.current = false;
+            } else if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+              setPreview(null);
+            }
+          }}
+          onContextMenu={(event) => {
+            if (gestureRef.current) event.preventDefault();
+          }}
         >
-          <Link
-            href="/add"
-            className="relative w-full h-full rounded-full flex items-center justify-center transition-all duration-300 cursor-pointer"
-            title="Add Transaction"
-          >
-            <Plus
-              className="w-6 h-6 transition-all duration-300 text-[#b58dfa] opacity-65 hover:opacity-95"
-              style={{ strokeWidth: 2.5 }}
-            />
-          </Link>
+          <div className="dock-main dock-glass">
+            {mainNavItems.map(renderItem)}
+          </div>
+          {renderItem(addNavItem, 3)}
         </div>
-      </div>
-    </div>
+      </LayoutGroup>
+    </nav>
   );
 }
