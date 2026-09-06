@@ -19,7 +19,7 @@ import { Input } from "../components/ui/input";
 import { addTransaction } from "../lib/db-helpers";
 import { cn, formatINR } from "../lib/utils";
 import { evaluateAmountExpression } from "../lib/calculator";
-import { AmountInput } from "../components/amount-input";
+import { AmountInput, AmountInputGroup } from "../components/amount-input";
 
 const getBucketColor = (bucketName: string) => {
   const themes = [
@@ -56,6 +56,7 @@ export default function Dashboard() {
   const [quickName, setQuickName] = useState("");
   const [quickAmount, setQuickAmount] = useState("");
   const [quickAmountError, setQuickAmountError] = useState("");
+  const [quickDepositError, setQuickDepositError] = useState("");
   const [quickDeposit, setQuickDeposit] = useState("");
   const [quickOwner, setQuickOwner] = useState<string>("");
   const [quickLoading, setQuickLoading] = useState(false);
@@ -198,13 +199,22 @@ export default function Dashboard() {
       return;
     }
 
+    let resolvedDeposit = 0;
+    try {
+      resolvedDeposit = evaluateAmountExpression(quickDeposit);
+      setQuickDepositError("");
+    } catch (error) {
+      setQuickDepositError((error as Error).message || "Invalid deposit expression.");
+      return;
+    }
+
     setQuickLoading(true);
     try {
       await addTransaction(user.uid, activeCard.id, {
         transactionName: quickName,
         transactionDate: new Date(),
         amount: resolvedAmount,
-        deposit: Number(quickDeposit) || 0,
+        deposit: resolvedDeposit,
         owner: quickOwner || buckets[0],
       }, cycleStartDay);
 
@@ -481,7 +491,7 @@ export default function Dashboard() {
             </div>
 
             {/* Amount & Deposit */}
-            <div className="grid grid-cols-2 gap-3">
+            <AmountInputGroup className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                   Amount (₹)
@@ -513,16 +523,26 @@ export default function Dashboard() {
                 <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                   Deposit (₹)
                 </label>
-                <Input
-                  type="number"
-                  step="0.01"
+                <AmountInput
                   value={quickDeposit}
-                  onChange={(e) => setQuickDeposit(e.target.value)}
+                  onValueChange={(next) => {
+                    setQuickDeposit(next);
+                    setQuickDepositError("");
+                  }}
+                  onBlur={() => {
+                    try {
+                      setQuickDeposit(quickDeposit.trim() ? evaluateAmountExpression(quickDeposit).toFixed(2) : "");
+                      setQuickDepositError("");
+                    } catch (error) {
+                      setQuickDepositError((error as Error).message || "Invalid deposit expression.");
+                    }
+                  }}
                   placeholder="0.00"
                   className="bg-zinc-900 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 rounded-lg h-9 text-xs"
                 />
+                {quickDepositError && <p className="text-[10px] text-red-400">{quickDepositError}</p>}
               </div>
-            </div>
+            </AmountInputGroup>
 
             {/* Owner Toggle */}
             <div className="space-y-1.5">
@@ -560,7 +580,7 @@ export default function Dashboard() {
                 <span className="font-semibold text-blue-400">
                   ₹{(() => {
                     try {
-                      return formatINR(Math.max(0, evaluateAmountExpression(quickAmount) - (Number(quickDeposit) || 0)));
+                      return formatINR(Math.max(0, evaluateAmountExpression(quickAmount) - evaluateAmountExpression(quickDeposit)));
                     } catch {
                       return "0.00";
                     }

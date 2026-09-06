@@ -16,7 +16,7 @@ import { Calendar } from "../../components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover";
 import { cn, formatINR } from "../../lib/utils";
 import { evaluateAmountExpression } from "../../lib/calculator";
-import { AmountInput } from "../../components/amount-input";
+import { AmountInput, AmountInputGroup } from "../../components/amount-input";
 
 const getBucketColor = (bucketName: string) => {
   const themes = [
@@ -61,6 +61,8 @@ export default function AddTransactionPage() {
   const [loadingTx, setLoadingTx] = useState(!!editId);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [depositExpression, setDepositExpression] = useState("");
+  const [depositExpressionError, setDepositExpressionError] = useState("");
   const [amountExpression, setAmountExpression] = useState("");
   const [amountExpressionError, setAmountExpressionError] = useState("");
 
@@ -99,6 +101,19 @@ export default function AddTransactionPage() {
       return true;
     } catch (error) {
       setAmountExpressionError((error as { message?: string }).message || "Invalid amount expression.");
+      return false;
+    }
+  };
+
+  const commitDepositExpression = () => {
+    try {
+      const resolved = evaluateAmountExpression(depositExpression);
+      setValue("deposit", resolved, { shouldValidate: true, shouldDirty: true });
+      setDepositExpression(depositExpression.trim() ? resolved.toFixed(2) : "");
+      setDepositExpressionError("");
+      return true;
+    } catch (error) {
+      setDepositExpressionError((error as Error).message || "Invalid deposit expression.");
       return false;
     }
   };
@@ -144,6 +159,7 @@ export default function AddTransactionPage() {
             owner: formattedTx.owner,
           });
           setAmountExpression(formattedTx.amount.toFixed(2));
+          setDepositExpression(formattedTx.deposit.toFixed(2));
         } else {
           console.error("Transaction not found");
           router.replace("/add");
@@ -226,7 +242,9 @@ export default function AddTransactionPage() {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!commitAmountExpression()) return;
+          const amountValid = commitAmountExpression();
+          const depositValid = commitDepositExpression();
+          if (!amountValid || !depositValid) return;
           void handleSubmit(onSubmit)(event);
         }}
         className="p-6 rounded-2xl glass-panel border border-zinc-800 space-y-5 bg-[#111113]/40"
@@ -296,7 +314,7 @@ export default function AddTransactionPage() {
         </div>
 
         {/* Amount & Deposit */}
-        <div className="grid grid-cols-2 gap-4">
+        <AmountInputGroup className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
               Amount (₹)
@@ -333,18 +351,23 @@ export default function AddTransactionPage() {
             <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
               Deposit (₹)
             </label>
-            <Input
-              type="number"
-              step="0.01"
+            <AmountInput
               placeholder="0.00"
-              {...register("deposit", { valueAsNumber: true })}
+              value={depositExpression}
+              onValueChange={(next) => {
+                setDepositExpression(next);
+                setDepositExpressionError("");
+              }}
+              onBlur={commitDepositExpression}
               className="bg-zinc-900/50 border-zinc-850 focus:border-blue-500/30 text-zinc-100 placeholder:text-zinc-600 rounded-xl h-11"
             />
+            <input type="hidden" {...register("deposit", { valueAsNumber: true })} />
+            {depositExpressionError && <p className="text-xs text-red-400">{depositExpressionError}</p>}
             {errors.deposit && (
               <p className="text-xs text-red-400">{errors.deposit.message}</p>
             )}
           </div>
-        </div>
+        </AmountInputGroup>
 
         {/* Owner Toggle */}
         <div className="space-y-1.5">
