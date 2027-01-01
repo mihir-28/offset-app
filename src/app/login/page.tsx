@@ -129,8 +129,8 @@ export default function LoginPage() {
           </button>
           <button onClick={() => go("signup")} disabled={loading || !isConfigValid} className={cn(quietButton, "h-16 gap-3")}><Mail className="size-[22px]" /> Sign up with email</button>
           <button onClick={() => go("signin")} disabled={loading || !isConfigValid} className="h-12 w-full text-base text-soft">Already have an account? <span className="font-semibold text-cream">Sign in</span></button>
-          <p className="text-center text-sm text-soft">
-            By continuing, you agree to the <Link href="/terms" className="underline underline-offset-4">Terms</Link> and <Link href="/privacy" className="underline underline-offset-4">Privacy Policy</Link>.
+          <p className="text-center text-sm text-balance text-zinc-500">
+            You agree to our <Link href="/terms" className="py-3 font-medium whitespace-nowrap text-soft">Terms</Link> and <Link href="/privacy" className="py-3 font-medium whitespace-nowrap text-soft">Privacy Policy</Link>
           </p>
         </div>
       </main>
