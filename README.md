@@ -37,9 +37,20 @@ your card number or bank login.
 
 ## Features
 
-### See what is yours to pay
+<table>
+<tr>
+<td width="33%"><img src="brand/screens/03-home.png" alt="The home screen: 5,900 rupees yours to pay, the last bill with a Mark as paid button, and how much is for Home and Mine"></td>
+<td width="33%"><img src="brand/screens/06-add.png" alt="The new purchase screen, with a large amount, who it is for, the date, and how much has been paid back"></td>
+<td width="33%"><img src="brand/screens/07-bills.png" alt="The bills screen: one bill to pay by 8 January, the bill that is still open, and a chart of recent bills"></td>
+</tr>
+<tr>
+<td align="center"><b>What is yours</b></td>
+<td align="center"><b>Add a purchase</b></td>
+<td align="center"><b>Your bills</b></td>
+</tr>
+</table>
 
-<img src="brand/screens/03-home.png" width="260" align="right" alt="The home screen: 5,900 rupees yours to pay, the last bill with a Mark as paid button, and how much is for Home and Mine">
+### See what is yours to pay
 
 One big number at the top of the home screen. Below it:
 
@@ -47,11 +58,7 @@ One big number at the top of the home screen. Below it:
 - who the spending is for
 - your latest purchases and recent bills
 
-<br clear="right">
-
 ### Add a purchase in seconds
-
-<img src="brand/screens/06-add.png" width="260" align="right" alt="The new purchase screen, with a large amount, who it is for, the date, and how much has been paid back">
 
 Type the amount, say what it was, and pick who it is for.
 
@@ -59,37 +66,36 @@ Type the amount, say what it was, and pick who it is for.
 - Already got some of it back? Add that too.
 - You see your share before you save.
 
-<br clear="right">
-
 ### Settle up when people pay back
-
-<img src="brand/screens/05-purchase.png" width="260" align="right" alt="A dinner of 1,800 rupees with 900 paid back and 900 left, and a Fully paid back button">
 
 Tap any purchase to see what has come back and what is left. One tap marks it as fully paid back. If that was a mistake, tap **Undo**.
 
-<br clear="right">
-
 ### Split every bill by person
-
-<img src="brand/screens/08-bill.png" width="260" align="right" alt="A bill of 4,727 rupees with 7 days left, split by bucket, with a share button">
 
 Sort purchases into **buckets**: Home, Mine, a friend, a trip. Each bill shows how much is left for each one.
 
 Tap the share button to send someone the list of their purchases and what they still owe, on WhatsApp or anywhere else.
 
-<br clear="right">
+<table>
+<tr>
+<td width="33%"><img src="brand/screens/05-purchase.png" alt="A dinner of 1,800 rupees with 900 paid back and 900 left, and a Fully paid back button"></td>
+<td width="33%"><img src="brand/screens/08-bill.png" alt="A bill of 4,727 rupees with 7 days left, split by bucket, with a share button"></td>
+<td width="33%"><img src="brand/screens/04-spending.png" alt="The spending screen, with search, buckets and purchases grouped by month"></td>
+</tr>
+<tr>
+<td align="center"><b>Settle up</b></td>
+<td align="center"><b>Split by person</b></td>
+<td align="center"><b>Every purchase</b></td>
+</tr>
+</table>
 
 ### Bills that match your bank's
-
-<img src="brand/screens/07-bills.png" width="260" align="right" alt="The bills screen: one bill to pay by 8 January, the bill that is still open, and a chart of recent bills">
 
 Card bills rarely start on the 1st. Tell Offset which day yours starts, and each purchase goes on the right bill.
 
 - See what is due, overdue and paid.
 - Wrong start day? Change it, and every bill is rebuilt with its paid marks kept.
 - Lock a finished bill so nothing on it changes by accident.
-
-<br clear="right">
 
 ### And the small things
 
@@ -161,8 +167,18 @@ You need Node.js 22, and your own Firebase project with Authentication and Fires
 
 ```sh
 npm install
-cp .env.example .env    # then add your Firebase values
 npm run dev
+```
+
+Before you start it, put the values from **Firebase > Project settings > Your apps** in a file called `.env`:
+
+```sh
+NEXT_PUBLIC_FIREBASE_API_KEY=
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
+NEXT_PUBLIC_FIREBASE_APP_ID=
 ```
 
 | Command | What it does |
