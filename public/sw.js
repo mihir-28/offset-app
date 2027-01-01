@@ -1,4 +1,4 @@
-const CACHE_NAME = "offset-cache-v3";
+const CACHE_NAME = "offset-cache-v4";
 const ASSETS_TO_CACHE = [
   "/favicon.ico",
   "/icon.png",

@@ -11,7 +11,7 @@ const config: CapacitorConfig = {
     StatusBar: {
       overlaysWebView: false,
       style: "DARK",
-      backgroundColor: "#09090B",
+      backgroundColor: "#14120F",
     },
     FirebaseAuthentication: {
       providers: ["google.com"],

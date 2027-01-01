@@ -2,12 +2,12 @@
     "id": "com.afterthought.offset",
     "name": "Offset",
     "short_name": "Offset",
-    "description": "Track credit card liabilities across custom buckets, and billing cycles.",
+    "description": "Know how much of your card bill is really yours.",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",
-    "background_color": "#09090B",
-    "theme_color": "#09090B",
+    "background_color": "#14120F",
+    "theme_color": "#14120F",
     "orientation": "portrait-primary",
     "icons": [
         {
@@ -31,14 +31,14 @@
     ],
     "shortcuts": [
         {
-            "name": "Transactions",
+            "name": "Spending",
             "url": "/transactions",
-            "description": "View credit card transactions"
+            "description": "View your purchases"
         },
         {
-            "name": "Statements",
+            "name": "Bills",
             "url": "/statements",
-            "description": "View monthly billing cycles and statements"
+            "description": "View and pay your card bills"
         },
         {
             "name": "Settings",
