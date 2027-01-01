@@ -10,7 +10,7 @@ ORIGINS = "https://offset-app.mihirnagda.in https://localhost http://localhost:3
 # The number on the GitHub App's page. It isn't a secret. The app's key is, and goes in with `npx wrangler secret put PRIVATE_KEY`.
 APP_ID = "6494629"
 
-# Add this once you have the id from `npx wrangler kv namespace create STORE`. Wrangler refuses an empty one.
-# [[kv_namespaces]]
-# binding = "STORE"
-# id = ""
+# What was sent, for a day, and how much came from each address. Not a secret.
+[[kv_namespaces]]
+binding = "STORE"
+id = "d7d7aae5ec30487890d0ae375a5c9bca"
