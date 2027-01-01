@@ -160,7 +160,7 @@ That is expected. Tap **Open Offset** on that page to finish signing in inside t
 
 <a href="docs/architecture.md"><img src="docs/images/overview.svg" width="820" alt="The Android app and the website run the same Offset app, which uses Firebase for sign-in and data"></a>
 
-Found a problem, or missing something? [Open an issue](../../issues).
+Found a problem, or missing something? Use **Settings > Send feedback** in Offset, or [open an issue](../../issues/new/choose).
 
 ---
 

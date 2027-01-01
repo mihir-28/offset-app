@@ -11,6 +11,7 @@ The details behind the [README](../README.md): how to set it up, and what every 
 - [Reminders](#reminders)
 - [More than one card](#more-than-one-card)
 - [Your account](#your-account)
+- [Sending feedback](#sending-feedback)
 - [Questions](#questions)
 
 ## Get started
@@ -103,6 +104,11 @@ Archiving a card hides it and keeps its history.
 ## Your account
 
 **Settings > Account** is where you sign out or delete your account. Deleting removes every card, purchase and bill, and can't be undone.
+
+## Sending feedback
+
+Found a problem, or have an idea? Go to **Settings > Send feedback**. It becomes a numbered page on GitHub that anyone can follow, so leave out names,
+amounts and card details. You don't need a GitHub account.
 
 ## Questions
 

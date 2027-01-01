@@ -36,7 +36,7 @@ You need [Node.js 22](https://nodejs.org) and a [Firebase](https://console.fireb
 |---|---|
 | `npm run dev` | Runs the app while you work on it |
 | `npm run build` | Builds the finished site into `out` |
-| `npm test` | Tests sums, dates, bills, reminders and sign-in links |
+| `npm test` | Tests sums, dates, bills, reminders, sign-in links and the feedback relay |
 | `npm run test:emulator` | Tests rebuilding bills against a local Firestore, with the real rules. Needs the Firebase CLI and Java |
 | `npm run lint` | Checks the code for mistakes |
 
@@ -63,6 +63,7 @@ cd android && ./gradlew assembleDebug
 | `src/components` | Shared parts. `offset-ui` has the cards, buttons and ring, and `transaction-list` the rows and what opens when you tap one |
 | `src/context` | What every screen shares: the account and cards, and the bills |
 | `src/lib` | The rules. `cycle-utils` for dates, `bills` for totals, `calculator` for sums, `reminder-plan` for reminders, `db-helpers` for saving |
+| `relay` | Turns feedback from the app into issues. [How it works](docs/feedback.md) |
 | `src/jobs` | The daily job that sends web reminders |
 | `tests` | The tests |
 | `android` | The Android app around the website |
