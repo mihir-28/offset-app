@@ -250,9 +250,9 @@ Quickly jump between years:
 2024
 ```
 
-### Google Authentication
+### Sign-in
 
-Secure sign-in using Google on the web/PWA and Android app.
+Sign in with Google or an email and password, on the web and Android.
 
 ### Progressive Web App
 
@@ -273,14 +273,15 @@ The Android build is packaged with Capacitor and uses the same web experience an
 Features include:
 
 - Installable Android app
-- Native Google sign-in bridge
+- Native Google sign-in
+- Reminders scheduled on the phone
 - Shared account and synced records
 
 ---
 
 ## Screens
 
-### Dashboard
+### Home
 
 View your current statement at a glance.
 
@@ -295,7 +296,7 @@ Includes:
 
 ---
 
-### Transactions
+### Spending
 
 Manage all transactions.
 
@@ -311,7 +312,7 @@ Features:
 
 ---
 
-### Statements
+### Bills
 
 Browse historical billing cycles.
 
