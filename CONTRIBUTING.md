@@ -52,6 +52,9 @@ npx cap sync android
 cd android && ./gradlew assembleDebug
 ```
 
+**Google sign-in only works if Firebase knows who signed the app.** Run `./gradlew signingReport`, and add the SHA-1 it prints under
+**Firebase > Project settings > Your apps > Android**.
+
 ## Where things are
 
 | Folder | What is in it |

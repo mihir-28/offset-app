@@ -1,25 +1,28 @@
-# Billing reminders
+# Reminders
 
-## Android
+## On Android
 
-Reminders are scheduled on the device with `@capacitor/local-notifications`. They need no server, and the plugin restores them after a reboot.
+The phone schedules its own reminders, so they need no server and arrive without a connection. Android puts them back after a restart.
 
-- 2 days before a statement closes.
-- If the card has a payment due date: 3 days before, and on the due date.
-- Otherwise: 1 and 10 days after the bill is generated.
-- Payment reminders are skipped for statements that are marked as paid or locked.
+| When | Which bills |
+|---|---|
+| 2 days before a bill closes | Every bill |
+| 3 days before payment is due, and on the day | Cards with a due date |
+| 1 and 10 days after the bill | Cards without a due date |
 
-The next six months are planned at each app launch and after each card or statement change (`src/lib/local-reminders.ts`, `src/lib/reminder-plan.ts`).
+Bills that are paid or locked get no payment reminders. The next six months are planned at every launch, and again when a card or bill changes.
 
-## Web / PWA
+[`reminder-plan`](../src/lib/reminder-plan.ts) decides what to send and when. [`local-reminders`](../src/lib/local-reminders.ts) hands it to Android.
 
-Browsers cannot schedule reminders, so a daily job sends Web Push: 3 days before a cycle starts, then 1 and 10 days after the bill is generated.
+## On the web
 
-`.github/workflows/billing-reminders.yml` runs the job at 10:00 IST once it is turned on:
+A browser can't schedule anything for later, so a daily job sends these instead: 3 days before a bill closes, then 1 and 10 days after it. **It is
+off until you turn it on:**
 
-1. Add these repository secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `FIREBASE_SERVICE_ACCOUNT_JSON`.
+1. Add these secrets to the repository: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` and `FIREBASE_SERVICE_ACCOUNT_JSON`.
 2. Set the repository variable `REMINDERS_ENABLED` to `true`.
 
-The public key must match the `NEXT_PUBLIC_VAPID_PUBLIC_KEY` used for the web build. To run the job by hand: `npm run send-billing-reminders`. It sends real notifications.
+[The job](../.github/workflows/billing-reminders.yml) then runs at 10:00 in India. The public key has to match `NEXT_PUBLIC_VAPID_PUBLIC_KEY` in the
+website's build. To make a pair of keys, run `npx web-push generate-vapid-keys`.
 
-Reminders are deduplicated per card, device, type, and date.
+`npm run send-billing-reminders` runs the job by hand. **It sends real reminders to real people.** Each one is sent only once per card, device and day.

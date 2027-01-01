@@ -51,6 +51,9 @@ cd android && ./gradlew bundleRelease
 
 The file to upload is `android/app/build/outputs/bundle/release/app-release.aab`. Gradle needs JDK 21 or 22.
 
+Google Play signs the app again with its own key. Google sign-in works in the Play version only while that key's SHA-1, from Play Console's app signing
+page, is listed in **Firebase > Project settings > Your apps > Android**.
+
 Install it on a real phone first. Check Google sign-in, an emailed link, a test reminder and sharing.
 
 ## 5. Publish on Google Play
