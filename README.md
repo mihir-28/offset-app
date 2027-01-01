@@ -12,10 +12,8 @@ Offset takes off what people paid back and shows what is left for you.
 [![Get it on Google Play](https://img.shields.io/badge/Google_Play-Get_the_app-FFB020?logo=googleplay&logoColor=white)](https://play.google.com/store/apps/details?id=com.afterthought.offset)
 [![Open the web app](https://img.shields.io/badge/Web-Open_Offset-14120F)](https://offset-app.mihirnagda.in)
 ![Android 7 or later](https://img.shields.io/badge/Android-7%2B-3DDC84?logo=android&logoColor=white)
-![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
-![Capacitor 8](https://img.shields.io/badge/Capacitor-8-119EFF?logo=capacitor&logoColor=white)
 
-[Features](#features) · [Get started](#get-started) · [Questions](#questions) · [For developers](#for-developers)
+[Features](#features) · [Questions](#questions) · [Guide](docs/guide.md) · [Privacy](docs/privacy.md) · [How it works](docs/architecture.md)
 
 <img src="brand/banners/readme-banner-2400x1260.png" width="820" alt="Offset. Track. Allocate. Offset. Know how much of your card bill is really yours.">
 
@@ -108,15 +106,6 @@ Card bills rarely start on the 1st. Tell Offset which day yours starts, and each
 
 <img src="brand/screens/12-computer.png" width="820" alt="Offset on a computer, with the current bill as a ring, who it is for, the bill to pay, latest purchases and recent bills">
 
-## Get started
-
-1. Get it on [Google Play](https://play.google.com/store/apps/details?id=com.afterthought.offset), or open [the web app](https://offset-app.mihirnagda.in) in any browser.
-2. Sign in, name your card, and choose the day its bill starts. That is the day after your bank's statement date.
-3. In **Settings > Buckets and billing**, add your buckets and set when payment is due.
-4. Add a purchase.
-
-On an iPhone, open the web app in Safari and choose **Share > Add to Home Screen**.
-
 ## Questions
 
 <details>
@@ -129,7 +118,7 @@ No. You add purchases yourself. Offset never asks for a card number, a bank logi
 <summary><b>Where is my data kept?</b></summary>
 
 In Google Firebase, tied to your account, with a copy on your device so the app works offline. It is not sold or used for ads.
-See the [privacy policy](https://offset-app.mihirnagda.in/privacy).
+[More about privacy](docs/privacy.md)
 </details>
 
 <details>
@@ -156,59 +145,22 @@ That is expected. Tap **Open Offset** on that page to finish signing in inside t
 - Purchases are added by hand. There is no import from your bank.
 - Amounts are in Indian rupees only.
 - A bill can start on any day from the 1st to the 28th.
-- In a browser, reminders depend on a daily job that is off by default. The Android app does not need it.
+- In a browser, you need a connection to open Offset. A page that is already open keeps working without one.
+- Reminders work in the Android app. In a browser they are not switched on yet.
 
-## For developers
+## Find out more
 
-Offset is one Next.js app, exported as static files. The same build runs on the web and, through Capacitor, inside the Android app. Firebase
-handles sign-in and data.
-
-You need Node.js 22, and your own Firebase project with Authentication and Firestore turned on.
-
-```sh
-npm install
-npm run dev
-```
-
-Before you start it, put the values from **Firebase > Project settings > Your apps** in a file called `.env`:
-
-```sh
-NEXT_PUBLIC_FIREBASE_API_KEY=
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
-NEXT_PUBLIC_FIREBASE_APP_ID=
-```
-
-| Command | What it does |
+| | |
 |---|---|
-| `npm run dev` | Runs the app at `localhost:3000` |
-| `npm run build` | Builds the static site into `out` |
-| `npm test` | Tests dates, bills, reminders and sign-in links |
-| `npm run test:emulator` | Tests rebuilding bills against a local Firestore. Needs the Firebase CLI and Java |
-| `npm run lint` | Checks the code style |
+| **[Using Offset](docs/guide.md)** | Set it up, and what every part does |
+| **[Privacy and safety](docs/privacy.md)** | What is stored, where, and who can see it |
+| **[How it works](docs/architecture.md)** | The design, with diagrams |
+| **[Contributing](CONTRIBUTING.md)** | Run it, test it, change it |
+| **[Brand book](brand/offset-brand-book.pdf)** | The logo, colours and type |
 
-To build the Android app, add `google-services.json` to `android/app`, then:
+<a href="docs/architecture.md"><img src="docs/images/overview.svg" width="820" alt="The Android app and the website run the same Offset app, which uses Firebase for sign-in and data"></a>
 
-```sh
-npm run build
-npx cap sync android
-cd android && ./gradlew assembleDebug
-```
-
-Gradle needs JDK 21 or 22. If `npm run build` runs out of memory, use `npx next build --webpack`.
-
-| Folder | What is inside |
-|---|---|
-| `src/app` | The screens |
-| `src/components` | Shared parts of the interface |
-| `src/lib` | Bills, dates, reminders and saving |
-| `android` | The Android app |
-| `brand` | Logo, banners, screens and the [brand book](brand/offset-brand-book.pdf) |
-| `docs` | How [reminders](docs/notifications.md) work |
-
-Found a problem? [Open an issue](../../issues).
+Found a problem, or missing something? [Open an issue](../../issues).
 
 ---
 
