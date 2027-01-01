@@ -1,395 +1,199 @@
+<div align="center">
+
+<img src="public/icon.svg" width="112" alt="">
+
 # Offset
 
-<p align="center">
-  <img src="./public/og-og.png" alt="Offset Banner"/>
-</p>
+**Know how much of your card bill is really yours.**
 
-<p align="center">
-  The smarter way to manage credit card liabilities.
-</p>
+Dinner for four, groceries for home, a hotel for everyone: it all lands on your card.
+Offset takes off what people paid back and shows what is left for you.
 
-<p align="center">
-  Track spending • Reconcile payments • Stay ahead of statement cycles
-</p>
+[![Get it on Google Play](https://img.shields.io/badge/Google_Play-Get_the_app-FFB020?logo=googleplay&logoColor=white)](https://play.google.com/store/apps/details?id=com.afterthought.offset)
+[![Open the web app](https://img.shields.io/badge/Web-Open_Offset-14120F)](https://offset-app.mihirnagda.in)
+![Android 7 or later](https://img.shields.io/badge/Android-7%2B-3DDC84?logo=android&logoColor=white)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![Capacitor 8](https://img.shields.io/badge/Capacitor-8-119EFF?logo=capacitor&logoColor=white)
 
-A modern, mobile-first app for tracking credit card liabilities across billing cycles, available as an installable Progressive Web App and an Android app.
+[Features](#features) · [Get started](#get-started) · [Questions](#questions) · [For developers](#for-developers)
 
-Offset was built to replace spreadsheet-based credit card tracking with a cleaner and faster workflow.
+<img src="brand/banners/readme-banner-2400x1260.png" width="820" alt="Offset. Track. Allocate. Offset. Know how much of your card bill is really yours.">
 
-Instead of manually filtering transactions, calculating totals, and maintaining formulas, Offset automatically tracks:
+</div>
 
-- Credit card transactions
-- Deposits already received
-- Outstanding liabilities
-- Statement history
-- Bucket-wise allocation
+## Why Offset
 
----
+Budget apps ask what you spent. Offset answers a smaller question: **when the card bill arrives, how much of it is mine?**
 
-## Why Offset?
+| On your card | Spent | Paid back | Really yours |
+|---|---:|---:|---:|
+| Dinner for four | ₹2,000 | ₹1,500 | **₹500** |
+| Hotel | ₹6,000 | ₹4,500 | **₹1,500** |
+| Shoes | ₹2,165 | | **₹2,165** |
+| **This bill** | **₹10,165** | **₹6,000** | **₹4,165** |
 
-Most expense trackers focus on:
-
-- Budgets
-- Categories
-- Spending analysis
-- Investments
-- Financial planning
-
-Offset focuses on a much simpler problem:
-
-> When my credit card bill arrives, how much of it is actually mine to pay?
-
-Many transactions are fully yours.
-
-Some belong to family.
-
-Some are shared expenses where you've already collected money from others.
-
-Managing this through spreadsheets works, but quickly becomes repetitive.
-
-Offset automates the calculations while keeping the workflow simple.
-
----
-
-## The Core Idea
-
-Every transaction consists of:
-
-| Field | Description |
-|---------|---------|
-| Transaction | Name of the transaction |
-| Amount | Total transaction value |
-| Deposit | Money already received |
-| Bucket | Group the transaction belongs to |
-| Date | Transaction date |
-
-The fundamental calculation is:
-
-```text
-Outstanding = Amount - Deposit
-```
-
-Example:
-
-| Field | Value |
-|---------|---------|
-| Transaction | Restaurant |
-| Amount | ₹2,000 |
-| Deposit | ₹1,500 |
-| Bucket | Personal |
-
-Result:
-
-```text
-Outstanding = ₹500
-```
-
-The source of the deposit does not matter.
-
-It could come from:
-
-- Friends
-- Family
-- Colleagues
-- Roommates
-- Anyone else
-
-Only the amount matters.
-
----
-
-## Real World Example
-
-Suppose your statement contains:
-
-| Transaction | Amount | Deposit | Bucket |
-|------------|---------:|---------:|---------|
-| Electricity | ₹2,590 | ₹0 | Home |
-| Dmart | ₹5,582 | ₹0 | Home |
-| Restaurant | ₹2,000 | ₹1,500 | Mine |
-| Hotel | ₹6,000 | ₹4,500 | Home |
-| Shoes | ₹2,165 | ₹0 | Mine |
-
-Outstanding amounts become:
-
-| Transaction | Outstanding |
-|------------|------------:|
-| Electricity | ₹2,590 |
-| Dmart | ₹5,582 |
-| Restaurant | ₹500 |
-| Hotel | ₹1,500 |
-| Shoes | ₹2,165 |
-
-No manual calculations.
-
-No spreadsheets.
-
-No formulas.
-
----
-
-## Billing Cycle Based Tracking
-
-Offset follows your actual credit card statement cycle instead of calendar months.
-
-Default cycle:
-
-```text
-17th → 16th
-```
-
-Examples:
-
-- 17 May 2026 → 16 Jun 2026
-- 17 Jun 2026 → 16 Jul 2026
-- 17 Jul 2026 → 16 Aug 2026
-
-Transactions are automatically assigned to the correct statement period based on transaction date.
-
-### Example
-
-| Transaction Date | Statement |
-|---------|---------|
-| 25 May 2026 | 17 May → 16 Jun |
-| 10 Jun 2026 | 17 May → 16 Jun |
-| 20 Jun 2026 | 17 Jun → 16 Jul |
-
-No manual statement management required.
-
----
-
-## Buckets
-
-Transactions can be grouped into custom buckets.
-
-Examples:
-
-- Home
-- Mine
-- Business
-- Travel
-- Family
-- Personal
-
-Buckets allow liabilities to be tracked independently while using the same calculation model.
-
-Example:
-
-| Bucket | Outstanding |
-|---------|---------:|
-| Home | ₹4,340.95 |
-| Personal | ₹9,490.00 |
-| Business | ₹2,500.00 |
-
----
-
-## Example Statement
-
-### Current Statement
-
-```text
-17 Jun 2026 → 16 Jul 2026
-```
-
-### Summary
-
-| Metric | Amount |
-|---------|---------:|
-| Total Spend | ₹19,589.33 |
-| Total Deposits | ₹5,758.38 |
-| Total Outstanding | ₹13,830.95 |
-
-### Bucket Breakdown
-
-| Bucket | Total | Deposits | Outstanding |
-|---------|---------:|---------:|---------:|
-| Home | ₹8,840.95 | ₹4,500.00 | ₹4,340.95 |
-| Personal | ₹10,748.38 | ₹1,258.38 | ₹9,490.00 |
-
----
+It replaces the spreadsheet you would otherwise keep for this. There are no budgets, no categories and no ads, and it never asks for
+your card number or bank login.
 
 ## Features
 
-### Statement-Based Tracking
+### See what is yours to pay
 
-Track liabilities according to your actual credit card billing cycle.
+<img src="brand/screens/03-home.png" width="260" align="right" alt="The home screen: 5,900 rupees yours to pay, the last bill with a Mark as paid button, and how much is for Home and Mine">
 
-### Deposit Tracking
+One big number at the top of the home screen. Below it:
 
-Record money already collected against transactions.
+- your last bill, when it is due, and a button to mark it as paid
+- who the spending is for
+- your latest purchases and recent bills
 
-### Automatic Calculations
+<br clear="right">
 
-Offset automatically calculates:
+### Add a purchase in seconds
 
-- Total Spend
-- Total Deposits
-- Total Outstanding
-- Bucket Totals
-- Bucket Deposits
-- Bucket Outstanding
+<img src="brand/screens/06-add.png" width="260" align="right" alt="The new purchase screen, with a large amount, who it is for, the date, and how much has been paid back">
 
-### Statement History
+Type the amount, say what it was, and pick who it is for.
 
-Browse previous statement cycles anytime.
+- Type a sum like `1200+300*2` and Offset works it out.
+- Already got some of it back? Add that too.
+- You see your share before you save.
 
-Examples:
+<br clear="right">
 
-- 17 Jun → 16 Jul
-- 17 May → 16 Jun
-- 17 Apr → 16 May
+### Settle up when people pay back
 
-### Year Filtering
+<img src="brand/screens/05-purchase.png" width="260" align="right" alt="A dinner of 1,800 rupees with 900 paid back and 900 left, and a Fully paid back button">
 
-Quickly jump between years:
+Tap any purchase to see what has come back and what is left. One tap marks it as fully paid back. If that was a mistake, tap **Undo**.
 
-```text
-2026
-2025
-2024
+<br clear="right">
+
+### Split every bill by person
+
+<img src="brand/screens/08-bill.png" width="260" align="right" alt="A bill of 4,727 rupees with 7 days left, split by bucket, with a share button">
+
+Sort purchases into **buckets**: Home, Mine, a friend, a trip. Each bill shows how much is left for each one.
+
+Tap the share button to send someone the list of their purchases and what they still owe, on WhatsApp or anywhere else.
+
+<br clear="right">
+
+### Bills that match your bank's
+
+<img src="brand/screens/07-bills.png" width="260" align="right" alt="The bills screen: one bill to pay by 8 January, the bill that is still open, and a chart of recent bills">
+
+Card bills rarely start on the 1st. Tell Offset which day yours starts, and each purchase goes on the right bill.
+
+- See what is due, overdue and paid.
+- Wrong start day? Change it, and every bill is rebuilt with its paid marks kept.
+- Lock a finished bill so nothing on it changes by accident.
+
+<br clear="right">
+
+### And the small things
+
+- **Reminders** on Android before a bill closes and before it is due, scheduled on the phone itself.
+- **More than one card**, each with its own dates and buckets.
+- **Search** every purchase, and filter by bucket or date.
+- **Works offline.** Changes sync when you are back online.
+- **Phone and computer** show the same account.
+- **Sign in your way:** Google, a password, or a link sent to your email.
+
+<img src="brand/screens/12-computer.png" width="820" alt="Offset on a computer, with the current bill as a ring, who it is for, the bill to pay, latest purchases and recent bills">
+
+## Get started
+
+1. Get it on [Google Play](https://play.google.com/store/apps/details?id=com.afterthought.offset), or open [the web app](https://offset-app.mihirnagda.in) in any browser.
+2. Sign in, name your card, and choose the day its bill starts. That is the day after your bank's statement date.
+3. In **Settings > Buckets and billing**, add your buckets and set when payment is due.
+4. Add a purchase.
+
+On an iPhone, open the web app in Safari and choose **Share > Add to Home Screen**.
+
+## Questions
+
+<details>
+<summary><b>Does Offset connect to my bank?</b></summary>
+
+No. You add purchases yourself. Offset never asks for a card number, a bank login or access to your messages.
+</details>
+
+<details>
+<summary><b>Where is my data kept?</b></summary>
+
+In Google Firebase, tied to your account, with a copy on your device so the app works offline. It is not sold or used for ads.
+See the [privacy policy](https://offset-app.mihirnagda.in/privacy).
+</details>
+
+<details>
+<summary><b>How do I delete everything?</b></summary>
+
+Go to **Settings > Account > Delete account**. It removes your cards, purchases and bills for good.
+</details>
+
+<details>
+<summary><b>I turned reminders on, but none arrive</b></summary>
+
+In **Settings > Reminders**, tap **Send a test**. If nothing shows up after a minute, allow background activity for Offset in Android's
+battery settings. Some phones stop apps in the background.
+</details>
+
+<details>
+<summary><b>The sign-in link opened my browser, not the app</b></summary>
+
+That is expected. Tap **Open Offset** on that page to finish signing in inside the app. Each link works once.
+</details>
+
+### Known limits
+
+- Purchases are added by hand. There is no import from your bank.
+- Amounts are in Indian rupees only.
+- A bill can start on any day from the 1st to the 28th.
+- In a browser, reminders depend on a daily job that is off by default. The Android app does not need it.
+
+## For developers
+
+Offset is one Next.js app, exported as static files. The same build runs on the web and, through Capacitor, inside the Android app. Firebase
+handles sign-in and data.
+
+You need Node.js 22, and your own Firebase project with Authentication and Firestore turned on.
+
+```sh
+npm install
+cp .env.example .env    # then add your Firebase values
+npm run dev
 ```
 
-### Sign-in
+| Command | What it does |
+|---|---|
+| `npm run dev` | Runs the app at `localhost:3000` |
+| `npm run build` | Builds the static site into `out` |
+| `npm test` | Tests dates, bills, reminders and sign-in links |
+| `npm run test:emulator` | Tests rebuilding bills against a local Firestore. Needs the Firebase CLI and Java |
+| `npm run lint` | Checks the code style |
 
-Sign in with Google or an email and password, on the web and Android.
+To build the Android app, add `google-services.json` to `android/app`, then:
 
-### Progressive Web App
+```sh
+npm run build
+npx cap sync android
+cd android && ./gradlew assembleDebug
+```
 
-Install directly from the browser.
+Gradle needs JDK 21 or 22. If `npm run build` runs out of memory, use `npx next build --webpack`.
 
-Features include:
+| Folder | What is inside |
+|---|---|
+| `src/app` | The screens |
+| `src/components` | Shared parts of the interface |
+| `src/lib` | Bills, dates, reminders and saving |
+| `android` | The Android app |
+| `brand` | Logo, banners, screens and the [brand book](brand/offset-brand-book.pdf) |
+| `docs` | How [reminders](docs/notifications.md) work |
 
-- Offline support
-- Fast loading
-- Mobile-first experience
-- Home screen installation
-- Native app feel
-
-### Android App
-
-The Android build is packaged with Capacitor and uses the same web experience and Firebase account/database services as the PWA.
-
-Features include:
-
-- Installable Android app
-- Native Google sign-in
-- Reminders scheduled on the phone
-- Shared account and synced records
-
----
-
-## Screens
-
-### Home
-
-View your current statement at a glance.
-
-Includes:
-
-- Current Statement Period
-- Total Spend
-- Total Deposits
-- Outstanding Amount
-- Bucket Summaries
-- Recent Transactions
+Found a problem? [Open an issue](../../issues).
 
 ---
 
-### Spending
-
-Manage all transactions.
-
-Features:
-
-- Create Transaction
-- Edit Transaction
-- Delete Transaction
-- Search
-- Filter by Bucket
-- Filter by Date Range
-- Grouped by Month
-
----
-
-### Bills
-
-Browse historical billing cycles.
-
-Features:
-
-- Year Filter
-- Bill Total and Payment Status
-- Mark as Paid
-- Lock and Reopen
-- Statement Details
-- Historical Transactions
-- Liability Summaries
-
----
-
-### Profile
-
-Manage application preferences.
-
-Features:
-
-- User Profile
-- Billing Cycle Settings
-- Bucket Management
-- Sign Out
-- Account Deletion
-- Privacy Policy and Terms of Service
-
----
-
-## Technology Stack
-
-### Frontend
-
-- Next.js 16
-- TypeScript
-- Tailwind CSS v4
-- Shadcn/UI
-- Lucide Icons
-- Framer Motion
-- React Hook Form
-- Zod
-
-### Backend
-
-- Firebase Authentication
-- Firestore Database
-
-### PWA
-
-- Service Workers
-- Offline Support
-- Installable Experience
-
-### Android
-
-- Capacitor 8
-- Android Gradle build
-- Debug APK for device testing
-- Signed release AAB for Play distribution
-
----
-
-## Philosophy
-
-Offset intentionally avoids becoming a full personal finance platform.
-
-There are no budgets.
-
-There are no spending categories.
-
-There are no investment dashboards.
-
-There are no complicated reports.
-
-Offset focuses on a single job:
-
-> Track credit card transactions, account for deposits already received, and instantly understand what remains outstanding.
-
-Simple. Fast. Focused.
+Made by [Mihir Nagda](https://mihirnagda.in). Google Play and Android are trademarks of Google LLC.
