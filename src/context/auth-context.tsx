@@ -12,9 +12,11 @@ import {
 } from "firebase/auth";
 import { Capacitor } from "@capacitor/core";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
-import { collection, deleteDoc, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, Timestamp, where, writeBatch } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, limit, query, serverTimestamp, Timestamp, where, writeBatch } from "firebase/firestore";
 import { auth, db, isConfigValid } from "../lib/firebase";
-import { CardData, createCard, DEFAULT_BUCKETS, ensureCardNotificationMetadata, getCards, migrateCardsAndCycles, migrateLegacyPlaintextData, migrateUserDataToCard, updateCard } from "../lib/db-helpers";
+import { CardData, createCard, DEFAULT_BUCKETS, ensureCardNotificationMetadata, getCards, migrateCardsAndCycles, migrateLegacyPlaintextData, migrateUserDataToCard, rebuildStaleCycles, updateCard } from "../lib/db-helpers";
+import { setDoc } from "../lib/firestore-write";
+import { clearScheduledReminders, syncReminders } from "../lib/local-reminders";
 
 export interface UserProfile {
   id: string;
@@ -35,12 +37,11 @@ interface AuthContextType {
   logout: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   updateBuckets: (newBuckets: string[]) => Promise<void>;
-  updateCycleStartDay: (day: number) => Promise<void>;
   cards: CardData[];
   activeCard: CardData | null;
   selectCard: (cardId: string) => Promise<void>;
-  completeCardSetup: (name: string) => Promise<void>;
-  createAndSelectCard: (name: string) => Promise<void>;
+  completeCardSetup: (name: string, cycleStartDay: number) => Promise<void>;
+  createAndSelectCard: (name: string, cycleStartDay: number) => Promise<void>;
   refreshCards: () => Promise<void>;
 }
 
@@ -176,6 +177,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, []);
 
+  // Re-plan on launch and whenever a card changes, so reminders never run out or go stale.
+  useEffect(() => {
+    if (!user || cards.length === 0) return;
+    syncReminders(user.uid).catch((error) => console.error("Reminder sync failed:", error));
+  }, [user, cards]);
+
   const loginWithGoogle = async () => {
     setLoading(true);
     try {
@@ -201,6 +208,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     setLoading(true);
     try {
+      await clearScheduledReminders().catch((error) => console.error("Clearing reminders failed:", error));
       await signOut(auth);
       if (Capacitor.isNativePlatform()) {
         await FirebaseAuthentication.signOut();
@@ -222,6 +230,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await deleteUserCollection(currentUser.uid, collectionName);
     }
     await deletePushDevices(currentUser.uid);
+    await clearScheduledReminders().catch((error) => console.error("Clearing reminders failed:", error));
 
     await deleteDoc(doc(db, "users", currentUser.uid));
     await deleteUser(currentUser);
@@ -235,15 +244,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateBuckets = async (newBuckets: string[]) => {
     if (!user || !activeCard) return;
-    await updateCard(user.uid, activeCard.id, activeCard.name, activeCard.cycleStartDay, newBuckets);
+    await updateCard({ ...activeCard, buckets: newBuckets });
     setCards((current) => current.map((card) => card.id === activeCard.id ? { ...card, buckets: newBuckets } : card));
-  };
-
-  const updateCycleStartDay = async (day: number) => {
-    if (!user) return;
-    const userDocRef = doc(db, "users", user.uid);
-    await setDoc(userDocRef, { cycleStartDay: day }, { merge: true });
-    setProfile((prev) => prev ? { ...prev, cycleStartDay: day } : null);
   };
 
   const selectCard = async (cardId: string) => {
@@ -253,17 +255,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setProfile((prev) => prev ? { ...prev, activeCardId: cardId } : null);
   };
 
-  const completeCardSetup = async (name: string) => {
+  const completeCardSetup = async (name: string, cycleStartDay: number) => {
     if (!user || !profile) return;
-    const card = await createCard(user.uid, name, profile.cycleStartDay || 17, profile.buckets || DEFAULT_BUCKETS);
+    const card = await createCard(user.uid, name, cycleStartDay, profile.buckets || DEFAULT_BUCKETS);
     await migrateUserDataToCard(user.uid, card.id);
+    await rebuildStaleCycles(card);
     await selectCard(card.id);
     setCards([card]);
   };
 
-  const createAndSelectCard = async (name: string) => {
+  const createAndSelectCard = async (name: string, cycleStartDay: number) => {
     if (!user) return;
-    const card = await createCard(user.uid, name);
+    const card = await createCard(user.uid, name, cycleStartDay);
     setCards((current) => [...current, card].sort((a, b) => a.name.localeCompare(b.name)));
     await selectCard(card.id);
   };
@@ -280,7 +283,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         deleteAccount,
         updateBuckets,
-        updateCycleStartDay,
         cards,
         activeCard,
         selectCard,

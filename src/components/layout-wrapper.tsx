@@ -13,6 +13,8 @@ import { BrandMark } from "./brand-mark";
 import { Settings } from "lucide-react";
 import { CardSetupDialog } from "./card-setup-dialog";
 import { CardSwitcher } from "./card-switcher";
+import { ConfirmHost } from "./confirm-dialog";
+import { LocalNotifications } from "@capacitor/local-notifications";
 
 export default function LayoutWrapper({ children }: { children: React.ReactNode }) {
   const { user, loading, cards } = useAuth();
@@ -65,6 +67,15 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
       removeListener?.();
     };
   }, [pathname, router]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const listener = LocalNotifications.addListener("localNotificationActionPerformed", ({ notification }) => {
+      const url = notification.extra?.url;
+      if (url === "/statements") router.push(url);
+    });
+    return () => { void listener.then((handle) => handle.remove()); };
+  }, [router]);
 
   // Loading / Splash Screen
   if (loading) {
@@ -144,6 +155,7 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
       {/* PWA Register & Toast components */}
       <PwaRegistration />
       <InstallToast />
+      <ConfirmHost />
       {cards.length === 0 && <CardSetupDialog />}
     </div>
   );

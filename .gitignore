@@ -47,3 +47,6 @@ android/.idea/
 android/app/google-services.json
 android/keystore.properties
 android/*.jks
+
+# firebase emulators
+*-debug.log

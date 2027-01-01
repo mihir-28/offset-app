@@ -13,29 +13,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../../components/ui/select";
-import { DEFAULT_BUCKETS, migrateTransactionsToNewCycleDay, updateCard } from "../../../lib/db-helpers";
+import { changeCycleStartDay, DEFAULT_BUCKETS, updateCard } from "../../../lib/db-helpers";
 import { cn } from "../../../lib/utils";
-
-const getBucketColor = (bucketName: string) => {
-  const themes = [
-    { solid: "bg-blue-500" },
-    { solid: "bg-purple-500" },
-    { solid: "bg-emerald-500" },
-    { solid: "bg-amber-500" },
-    { solid: "bg-rose-500" },
-    { solid: "bg-cyan-500" },
-  ];
-
-  const nameUpper = bucketName.toUpperCase();
-  if (nameUpper === "HOME") return themes[0];
-  if (nameUpper === "MINE") return themes[1];
-
-  let hash = 0;
-  for (let i = 0; i < bucketName.length; i++) {
-    hash = bucketName.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return themes[2 + (Math.abs(hash) % 4)];
-};
+import { toast } from "sonner";
+import { confirmAction } from "../../../components/confirm-dialog";
+import { getBucketColor } from "../../../lib/bucket-colors";
 
 export default function GeneralSettingsPage() {
   const { profile, updateBuckets, activeCard, refreshCards } = useAuth();
@@ -64,7 +46,7 @@ export default function GeneralSettingsPage() {
     if (!trimmed) return;
 
     if (buckets.some((b) => b.toLowerCase() === trimmed.toLowerCase())) {
-      alert("A bucket with this name already exists.");
+      toast.error("A bucket with this name already exists.");
       return;
     }
 
@@ -74,7 +56,7 @@ export default function GeneralSettingsPage() {
       setNewBucketName("");
     } catch (err) {
       console.error("Failed to add bucket:", err);
-      alert("Failed to add bucket.");
+      toast.error("Failed to add bucket.");
     } finally {
       setSavingBuckets(false);
     }
@@ -82,21 +64,24 @@ export default function GeneralSettingsPage() {
 
   const handleDeleteBucket = async (bucketToDelete: string) => {
     if (buckets.length <= 1) {
-      alert("You must have at least one bucket.");
+      toast.error("You must have at least one bucket.");
       return;
     }
 
     if (
-      confirm(
-        `Are you sure you want to delete the bucket "${bucketToDelete}"?\n\nExisting transactions belonging to this bucket will keep their label but won't be selectable for new transactions.`
-      )
+      await confirmAction({
+        title: `Delete "${bucketToDelete}"?`,
+        description: "Existing transactions keep this label, but you cannot pick it for new ones.",
+        confirmLabel: "Delete",
+        destructive: true,
+      })
     ) {
       setSavingBuckets(true);
       try {
         await updateBuckets(buckets.filter((b) => b !== bucketToDelete));
       } catch (err) {
         console.error("Failed to delete bucket:", err);
-        alert("Failed to delete bucket.");
+        toast.error("Failed to delete bucket.");
       } finally {
         setSavingBuckets(false);
       }
@@ -107,23 +92,36 @@ export default function GeneralSettingsPage() {
     if (day < 1 || day > 28 || day === cycleStartDay) return;
 
     if (
-      confirm(
-        `Change billing cycle start day to ${formatOrdinal(day)}?\n\nThis recalculates all active and closed transactions into new statement boundaries.`
-      )
+      await confirmAction({
+        title: `Start cycles on the ${formatOrdinal(day)}?`,
+        description: "All statements for this card, past and current, are rebuilt with the new dates. Locked and paid marks are kept.",
+        confirmLabel: "Rebuild statements",
+      })
     ) {
       setSavingCycleDay(true);
       try {
-        if (profile?.id && activeCard) {
-          await migrateTransactionsToNewCycleDay(profile.id, activeCard.id, day);
-          await updateCard(profile.id, activeCard.id, activeCard.name, day, buckets);
+        if (activeCard) {
+          await changeCycleStartDay({ ...activeCard, buckets }, day);
           await refreshCards();
+          toast.success("Statements rebuilt");
         }
       } catch (err) {
         console.error("Failed to update cycle start day:", err);
-        alert("Failed to update billing cycle start day.");
+        toast.error("Failed to update billing cycle start day.");
       } finally {
         setSavingCycleDay(false);
       }
+    }
+  };
+
+  const handleDueDaysChange = async (value: string) => {
+    if (!activeCard) return;
+    try {
+      await updateCard({ ...activeCard, buckets, dueDays: Number(value) || undefined });
+      await refreshCards();
+    } catch (error) {
+      console.error("Failed to update due date:", error);
+      toast.error("Failed to update the payment due date.");
     }
   };
 
@@ -200,7 +198,7 @@ export default function GeneralSettingsPage() {
           {savingCycleDay ? (
             <div className="flex flex-col items-center justify-center gap-3 py-8 text-zinc-400">
               <RefreshCw className="h-6 w-6 animate-spin text-blue-400" />
-              <p className="text-center text-xs leading-normal">Migrating statement cycles...</p>
+              <p className="text-center text-xs leading-normal">Rebuilding statements...</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -227,6 +225,20 @@ export default function GeneralSettingsPage() {
                   <span>Active Boundary: <strong>{getBoundaryText(cycleStartDay)}</strong></span>
                 </div>
               </div>
+              <label htmlFor="due-days" className="block pt-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Payment due
+              </label>
+              <select
+                id="due-days"
+                value={activeCard?.dueDays || ""}
+                onChange={(event) => void handleDueDaysChange(event.target.value)}
+                className="h-10 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm text-zinc-200"
+              >
+                <option value="">Not set</option>
+                {Array.from({ length: 50 }, (_, index) => index + 1).map((days) => (
+                  <option key={days} value={days}>{days} {days === 1 ? "day" : "days"} after statement closes</option>
+                ))}
+              </select>
             </div>
           )}
         </div>

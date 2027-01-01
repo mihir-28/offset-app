@@ -4,34 +4,16 @@ import React, { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "../../../context/auth-context";
 import { db } from "../../../lib/firebase";
-import { closeCycle, DEFAULT_BUCKETS, StatementCycleData, TransactionData, decryptTransactionDoc, decryptStatementCycleDoc } from "../../../lib/db-helpers";
+import { updateCycle, DEFAULT_BUCKETS, StatementCycleData, TransactionData, decryptTransactionDoc, decryptStatementCycleDoc } from "../../../lib/db-helpers";
 import { doc, collection, query, where, onSnapshot } from "firebase/firestore";
-import { ArrowLeft, Lock, Unlock, Calendar, AlertCircle, ShieldCheck, ArrowUpRight, ArrowDownLeft, Receipt } from "lucide-react";
+import { ArrowLeft, Lock, Unlock, Calendar, AlertCircle, CheckCircle2, ArrowUpRight, ArrowDownLeft, Receipt } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../../components/ui/dialog";
 import { cn, formatINR } from "../../../lib/utils";
-
-const getBucketColor = (bucketName: string) => {
-  const themes = [
-    { text: "text-blue-400", bg: "bg-blue-400/10", surface: "bg-blue-500/10", border: "border-blue-400/20", cardBorder: "border-blue-400/30", hoverBorder: "hover:border-blue-400/50", shine: "bg-blue-400/15", solid: "bg-blue-500" }, // 0: Blue (HOME)
-    { text: "text-purple-400", bg: "bg-purple-400/10", surface: "bg-purple-500/10", border: "border-purple-400/20", cardBorder: "border-purple-400/30", hoverBorder: "hover:border-purple-400/50", shine: "bg-purple-400/15", solid: "bg-purple-500" }, // 1: Purple (MINE)
-    { text: "text-emerald-400", bg: "bg-emerald-400/10", surface: "bg-emerald-500/10", border: "border-emerald-400/20", cardBorder: "border-emerald-400/30", hoverBorder: "hover:border-emerald-400/50", shine: "bg-emerald-400/15", solid: "bg-emerald-500" }, // 2: Emerald
-    { text: "text-amber-400", bg: "bg-amber-400/10", surface: "bg-amber-500/10", border: "border-amber-400/20", cardBorder: "border-amber-400/30", hoverBorder: "hover:border-amber-400/50", shine: "bg-amber-400/15", solid: "bg-amber-500" }, // 3: Amber
-    { text: "text-rose-400", bg: "bg-rose-400/10", surface: "bg-rose-500/10", border: "border-rose-400/20", cardBorder: "border-rose-400/30", hoverBorder: "hover:border-rose-400/50", shine: "bg-rose-400/15", solid: "bg-rose-500" }, // 4: Rose
-    { text: "text-cyan-400", bg: "bg-cyan-400/10", surface: "bg-cyan-500/10", border: "border-cyan-400/20", cardBorder: "border-cyan-400/30", hoverBorder: "hover:border-cyan-400/50", shine: "bg-cyan-400/15", solid: "bg-cyan-500" }, // 5: Cyan
-  ];
-
-  const nameUpper = bucketName.toUpperCase();
-  if (nameUpper === "HOME") return themes[0];
-  if (nameUpper === "MINE") return themes[1];
-
-  let hash = 0;
-  for (let i = 0; i < bucketName.length; i++) {
-    hash = bucketName.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const index = 2 + (Math.abs(hash) % 4); // Maps dynamically to indices 2..5
-  return themes[index];
-};
+import { toast } from "sonner";
+import { getCycleRange, getDueDate } from "../../../lib/cycle-utils";
+import { syncReminders } from "../../../lib/local-reminders";
+import { getBucketColor } from "../../../lib/bucket-colors";
 
 export default function StatementDetailsPage() {
   const { user, profile, activeCard } = useAuth();
@@ -140,15 +122,37 @@ export default function StatementDetailsPage() {
   // Can close only if: today is after the end date, and statement is currently OPEN
   const canClose = cycle ? (today >= cycle.endDate && !isClosed) : false;
 
+  const hasEnded = cycle ? today >= cycle.endDate : false;
+  const dueDate = cycle && activeCard?.dueDays ? getDueDate(cycle.endDate, activeCard.dueDays) : null;
+
+  const resyncReminders = () => {
+    if (user) syncReminders(user.uid).catch((error) => console.error("Reminder sync failed:", error));
+  };
+
+  const applyCycleChange = async (changes: Parameters<typeof updateCycle>[1], message: string) => {
+    if (!cycle) return;
+    setClosingLoading(true);
+    try {
+      await updateCycle(cycle.id, changes);
+      toast.success(message);
+      resyncReminders();
+    } catch (error) {
+      toast.error((error as { message?: string })?.message || "Failed to update statement.");
+    } finally {
+      setClosingLoading(false);
+    }
+  };
+
   const handleCloseStatement = async () => {
     if (!cycle || !canClose) return;
     setClosingLoading(true);
     try {
-      await closeCycle(cycle.id);
+      await updateCycle(cycle.id, { status: "CLOSED" });
       setCloseDialogOpen(false);
+      resyncReminders();
     } catch (err) {
       const errorVal = err as { message?: string };
-      alert(errorVal?.message || "Failed to close statement.");
+      toast.error(errorVal?.message || "Failed to close statement.");
     } finally {
       setClosingLoading(false);
     }
@@ -199,54 +203,59 @@ export default function StatementDetailsPage() {
             )}
           </div>
           <h2 className="text-2xl font-bold tracking-tight text-white">
-            {cycle ? cycle.title : "Calculating Cycle..."}
+            {cycle ? getCycleRange(cycle.startDate, cycle.endDate) : "Loading..."}
           </h2>
           <p className="text-xs text-zinc-500 mt-1 flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5" />
-            {cycle && `${cycle.startDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} - ${cycle.endDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`}
+            {cycle?.paidAt
+              ? `Paid on ${new Date(cycle.paidAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+              : dueDate
+                ? `Payment due ${dueDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+                : "Set a payment due date in Settings > General"}
           </p>
         </div>
 
         {/* Lock Action Button */}
         <div>
-          {isClosed ? (
-            <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 px-4 py-2.5 text-xs text-zinc-400">
-              <ShieldCheck className="h-4 w-4 text-zinc-500" />
-              <span>Locked & Preserved</span>
-            </div>
-          ) : (
-            <div className="flex flex-col items-end gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {hasEnded && (
               <Button
-                onClick={() => setCloseDialogOpen(true)}
-                disabled={!canClose || closingLoading}
-                className={cn(
-                  "h-10 px-5 font-semibold rounded-xl text-xs transition duration-150 cursor-pointer",
-                  canClose
-                    ? "bg-red-500 hover:bg-red-600 text-white"
-                    : "bg-[#18181b] border border-zinc-800 text-zinc-500 cursor-not-allowed"
+                onClick={() => void applyCycleChange(
+                  { paidAt: cycle?.paidAt ? undefined : new Date().toISOString() },
+                  cycle?.paidAt ? "Marked as unpaid" : "Marked as paid"
                 )}
+                disabled={closingLoading}
+                className={cn("h-10 rounded-xl px-5 text-xs font-semibold", cycle?.paidAt ? "border border-zinc-700 bg-transparent text-zinc-200 hover:bg-zinc-800" : "bg-green-500 text-black hover:bg-green-400")}
               >
-                {closingLoading ? "Locking..." : "Close Statement"}
+                <CheckCircle2 className="mr-1.5 h-4 w-4" /> {cycle?.paidAt ? "Mark as unpaid" : "Mark as paid"}
               </Button>
-              {!canClose && (
-                <span className="text-[10px] text-zinc-500 flex items-center gap-1">
-                  <AlertCircle className="h-3 w-3" /> Closing enabled after statement end date.
-                </span>
-              )}
-            </div>
-          )}
+            )}
+            {isClosed ? (
+              <Button onClick={() => void applyCycleChange({ status: "OPEN" }, "Statement reopened")} disabled={closingLoading} className="h-10 rounded-xl border border-zinc-700 bg-transparent px-5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800">
+                <Unlock className="mr-1.5 h-4 w-4" /> Reopen
+              </Button>
+            ) : canClose ? (
+              <Button onClick={() => setCloseDialogOpen(true)} disabled={closingLoading} className="h-10 rounded-xl border border-zinc-700 bg-transparent px-5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800">
+                <Lock className="mr-1.5 h-4 w-4" /> Lock statement
+              </Button>
+            ) : (
+              <span className="flex items-center gap-1 text-[10px] text-zinc-500">
+                <AlertCircle className="h-3 w-3" /> Payment and locking open after the cycle ends.
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
       <Dialog open={closeDialogOpen} onOpenChange={setCloseDialogOpen}>
         <DialogContent showCloseButton={!closingLoading} className="max-w-md gap-5 rounded-2xl border border-zinc-800 bg-[#111113] p-6 text-zinc-100 shadow-2xl">
           <DialogHeader className="gap-2">
-            <DialogTitle className="text-lg font-bold text-white">Close statement?</DialogTitle>
-            <DialogDescription className="text-xs leading-relaxed text-zinc-400">Close “{cycle?.title}” and lock its transactions permanently. You will still be able to view this statement, but cannot add, edit, or delete its transactions.</DialogDescription>
+            <DialogTitle className="text-lg font-bold text-white">Lock statement?</DialogTitle>
+            <DialogDescription className="text-xs leading-relaxed text-zinc-400">Transactions in “{cycle?.title}” cannot be added, edited, or deleted while it is locked. You can reopen it later.</DialogDescription>
           </DialogHeader>
           <DialogFooter className="-mx-6 -mb-6 border-zinc-800 bg-zinc-900/50 p-4 sm:flex-row">
             <DialogClose render={<Button variant="outline" />} disabled={closingLoading} className="border-zinc-700 bg-transparent text-zinc-200 hover:bg-zinc-800">Cancel</DialogClose>
-            <Button onClick={handleCloseStatement} disabled={closingLoading} className="bg-red-500 text-white hover:bg-red-600">{closingLoading ? "Closing..." : "Close statement"}</Button>
+            <Button onClick={handleCloseStatement} disabled={closingLoading} className="bg-red-500 text-white hover:bg-red-600">{closingLoading ? "Locking..." : "Lock statement"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

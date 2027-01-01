@@ -4,35 +4,16 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../context/auth-context";
 import { db } from "../../lib/firebase";
-import { getCycleBounds, getCycleId } from "../../lib/cycle-utils";
-import { DEFAULT_BUCKETS, deleteTransaction, TransactionData, StatementCycleData, decryptTransactionDoc, decryptStatementCycleDoc } from "../../lib/db-helpers";
+import { formatDateKey } from "../../lib/cycle-utils";
+import { DEFAULT_BUCKETS, TransactionData, StatementCycleData, decryptTransactionDoc, decryptStatementCycleDoc } from "../../lib/db-helpers";
 import { collection, query, where, onSnapshot } from "firebase/firestore";
 import { Search, Plus, Edit2, Trash2, Lock } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { cn, formatINR } from "../../lib/utils";
-
-const getBucketColor = (bucketName: string) => {
-  const themes = [
-    { text: "text-blue-400", bg: "bg-blue-400/10", surface: "bg-blue-500/10", border: "border-blue-400/20", cardBorder: "border-blue-400/30", hoverBorder: "hover:border-blue-400/50", shine: "bg-blue-400/15", solid: "bg-blue-500" }, // 0: Blue (HOME)
-    { text: "text-purple-400", bg: "bg-purple-400/10", surface: "bg-purple-500/10", border: "border-purple-400/20", cardBorder: "border-purple-400/30", hoverBorder: "hover:border-purple-400/50", shine: "bg-purple-400/15", solid: "bg-purple-500" }, // 1: Purple (MINE)
-    { text: "text-emerald-400", bg: "bg-emerald-400/10", surface: "bg-emerald-500/10", border: "border-emerald-400/20", cardBorder: "border-emerald-400/30", hoverBorder: "hover:border-emerald-400/50", shine: "bg-emerald-400/15", solid: "bg-emerald-500" }, // 2: Emerald
-    { text: "text-amber-400", bg: "bg-amber-400/10", surface: "bg-amber-500/10", border: "border-amber-400/20", cardBorder: "border-amber-400/30", hoverBorder: "hover:border-amber-400/50", shine: "bg-amber-400/15", solid: "bg-amber-500" }, // 3: Amber
-    { text: "text-rose-400", bg: "bg-rose-400/10", surface: "bg-rose-500/10", border: "border-rose-400/20", cardBorder: "border-rose-400/30", hoverBorder: "hover:border-rose-400/50", shine: "bg-rose-400/15", solid: "bg-rose-500" }, // 4: Rose
-    { text: "text-cyan-400", bg: "bg-cyan-400/10", surface: "bg-cyan-500/10", border: "border-cyan-400/20", cardBorder: "border-cyan-400/30", hoverBorder: "hover:border-cyan-400/50", shine: "bg-cyan-400/15", solid: "bg-cyan-500" }, // 5: Cyan
-  ];
-
-  const nameUpper = bucketName.toUpperCase();
-  if (nameUpper === "HOME") return themes[0];
-  if (nameUpper === "MINE") return themes[1];
-
-  let hash = 0;
-  for (let i = 0; i < bucketName.length; i++) {
-    hash = bucketName.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const index = 2 + (Math.abs(hash) % 4); // Maps dynamically to indices 2..5
-  return themes[index];
-};
+import { toast } from "sonner";
+import { confirmDeleteTransaction } from "../../components/delete-transaction";
+import { getBucketColor } from "../../lib/bucket-colors";
 
 export default function TransactionsPage() {
   const { user, profile, activeCard } = useAuth();
@@ -46,10 +27,10 @@ export default function TransactionsPage() {
   // Filters State
   const [searchQuery, setSearchQuery] = useState("");
   const [ownerFilter, setOwnerFilter] = useState<string>("ALL");
-  const [cycleFilter, setCycleFilter] = useState<"CURRENT" | "ALL">("CURRENT");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
 
   const buckets = activeCard?.buckets || profile?.buckets || DEFAULT_BUCKETS;
-  const cycleStartDay = activeCard?.cycleStartDay || 17;
 
   // Fetch cycles and transactions
   useEffect(() => {
@@ -111,15 +92,11 @@ export default function TransactionsPage() {
     };
   }, [user, activeCard]);
 
-  // Determine current active cycle ID
-  const bounds = getCycleBounds(new Date(), cycleStartDay);
-  const currentCycleIdKey = getCycleId(bounds.startDate);
-  const currentFullCycleId = user && activeCard ? `${user.uid}_${activeCard.id}_${currentCycleIdKey}` : "";
-
   // Apply Filters in memory
   const filteredTransactions = transactions.filter((tx) => {
-    // 1. Cycle Filter
-    if (cycleFilter === "CURRENT" && tx.cycleId !== currentFullCycleId) {
+    // 1. Date Filter (YYYY-MM-DD keys compare in date order)
+    const dateKey = formatDateKey(tx.transactionDate);
+    if ((fromDate && dateKey < fromDate) || (toDate && dateKey > toDate)) {
       return false;
     }
 
@@ -148,12 +125,19 @@ export default function TransactionsPage() {
     filteredTotalDeposits += tx.deposit;
   });
 
-  const filteredTotalOutstanding = Math.max(0, filteredTotalSpend - filteredTotalDeposits);
+  const filteredTotalOutstanding = filteredTotalSpend - filteredTotalDeposits;
+
+  // Transactions are already sorted newest first, so months come out in order.
+  const months = new Map<string, TransactionData[]>();
+  filteredTransactions.forEach((tx) => {
+    const month = tx.transactionDate.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    months.set(month, [...(months.get(month) || []), tx]);
+  });
 
   const handleEditClick = (tx: TransactionData) => {
     const isClosed = cycles[tx.cycleId]?.status === "CLOSED";
     if (isClosed) {
-      alert("This transaction is in a closed statement cycle and is read-only.");
+      toast.error("This transaction is in a closed statement cycle and is read-only.");
       return;
     }
     router.push(`/add?edit=${tx.id}`);
@@ -162,17 +146,10 @@ export default function TransactionsPage() {
   const handleDeleteClick = async (tx: TransactionData) => {
     const isClosed = cycles[tx.cycleId]?.status === "CLOSED";
     if (isClosed) {
-      alert("This transaction is in a closed statement cycle and is read-only.");
+      toast.error("This transaction is in a closed statement cycle and is read-only.");
       return;
     }
-    if (confirm("Are you sure you want to delete this transaction?")) {
-      try {
-        await deleteTransaction(tx.id!);
-      } catch (err) {
-        const errorVal = err as { message?: string };
-        alert(errorVal?.message || "Failed to delete transaction.");
-      }
-    }
+    await confirmDeleteTransaction(tx.id!);
   };
 
   const handleAddNewClick = () => {
@@ -198,7 +175,7 @@ export default function TransactionsPage() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-white">Transactions</h2>
           <p className="text-xs text-zinc-500 mt-1">
-            Manage your card spend and liabilities.
+            Search every purchase across all statements.
           </p>
         </div>
         <Button
@@ -256,30 +233,24 @@ export default function TransactionsPage() {
             })()}
           </div>
 
-          {/* Cycle Filter */}
-          <div className="flex items-center bg-zinc-900 p-1 rounded-xl border border-zinc-800 select-none">
-            <button
-              onClick={() => setCycleFilter("CURRENT")}
-              className={cn(
-                "px-4 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer",
-                cycleFilter === "CURRENT"
-                  ? "bg-blue-500 text-black shadow"
-                  : "text-zinc-400 hover:text-zinc-200"
-              )}
-            >
-              Current Cycle
-            </button>
-            <button
-              onClick={() => setCycleFilter("ALL")}
-              className={cn(
-                "px-4 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer",
-                cycleFilter === "ALL"
-                  ? "bg-blue-500 text-black shadow"
-                  : "text-zinc-400 hover:text-zinc-200"
-              )}
-            >
-              All Cycles
-            </button>
+          {/* Date Filter */}
+          <div className="flex items-end gap-2">
+            {([["From", fromDate, setFromDate], ["To", toDate, setToDate]] as const).map(([label, value, setValue]) => (
+              <label key={label} className="min-w-0 flex-1 text-[10px] font-semibold text-zinc-500">
+                {label}
+                <input
+                  type="date"
+                  value={value}
+                  onChange={(event) => setValue(event.target.value)}
+                  className="mt-1 h-10 w-full min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 px-2 text-xs text-zinc-100"
+                />
+              </label>
+            ))}
+            {(fromDate || toDate) && (
+              <Button variant="ghost" onClick={() => { setFromDate(""); setToDate(""); }} className="h-10 text-xs text-zinc-400">
+                Clear
+              </Button>
+            )}
           </div>
         </div>
 
@@ -310,8 +281,14 @@ export default function TransactionsPage() {
           No transactions match the selected filters.
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredTransactions.map((tx) => {
+        <div className="space-y-6">
+          {[...months].map(([month, monthTransactions]) => (
+          <section key={month} className="space-y-3">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-sm font-bold text-white">{month}</h3>
+              <span className="text-xs text-zinc-500">₹{formatINR(monthTransactions.reduce((sum, tx) => sum + tx.amount, 0))} spent</span>
+            </div>
+          {monthTransactions.map((tx) => {
             const isClosed = cycles[tx.cycleId]?.status === "CLOSED";
             const outstandingAmt = Math.max(0, tx.amount - tx.deposit);
             const bucketColors = getBucketColor(tx.owner);
@@ -345,7 +322,6 @@ export default function TransactionsPage() {
                       {tx.transactionDate.toLocaleDateString("en-US", {
                         month: "short",
                         day: "numeric",
-                        year: "numeric",
                       })}
                     </span>
                   </div>
@@ -397,6 +373,8 @@ export default function TransactionsPage() {
               </div>
             );
           })}
+          </section>
+          ))}
         </div>
       )}
 

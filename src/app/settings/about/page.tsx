@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, ChevronRight, ExternalLink, Globe, Mail, MapPin } from "lucide-react";
 import { siteConfig } from "../../../lib/siteConfig";
+import { version } from "../../../../package.json";
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -50,6 +51,7 @@ export default function AboutSettingsPage() {
         <div className="border-b border-zinc-800/70 px-4 py-4">
           <p className="text-[11px] font-semibold uppercase tracking-widest text-blue-400">About</p>
           <h3 className="mt-1 text-2xl font-extrabold tracking-tight text-white">{siteConfig.name}</h3>
+          <p className="mt-1 text-xs text-zinc-500">Version {version}</p>
           <p className="mt-3 max-w-xl text-sm leading-6 text-zinc-400">{siteConfig.description}</p>
         </div>
 

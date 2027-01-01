@@ -4,10 +4,10 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "../../context/auth-context";
 import { db } from "../../lib/firebase";
-import { getYearOptions } from "../../lib/cycle-utils";
+import { getCycleBounds, getCycleId, getCycleRange, getDueDate } from "../../lib/cycle-utils";
 import { StatementCycleData, TransactionData, decryptTransactionDoc, decryptStatementCycleDoc } from "../../lib/db-helpers";
 import { collection, query, where, onSnapshot } from "firebase/firestore";
-import { ChevronRight, Calendar, Lock, Unlock} from "lucide-react";
+import { ChevronRight, Lock } from "lucide-react";
 import { cn, formatINR } from "../../lib/utils";
 
 import {
@@ -18,16 +18,15 @@ import {
   SelectValue,
 } from "../../components/ui/select";
 
+const ALL_YEARS = "All years";
+
 export default function StatementsPage() {
   const { user, activeCard } = useAuth();
   const [cycles, setCycles] = useState<StatementCycleData[]>([]);
   const [transactions, setTransactions] = useState<TransactionData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedYear, setSelectedYear] = useState<string>(
-    new Date().getFullYear().toString()
-  );
-
-  const years = getYearOptions();
+  // Defaults to everything, so past bills do not seem to vanish each January.
+  const [pickedYear, setPickedYear] = useState(ALL_YEARS);
 
   // Load database streams
   useEffect(() => {
@@ -99,17 +98,7 @@ export default function StatementsPage() {
 
   // Compute metrics for each cycle
   const computedCycles = React.useMemo(() => {
-    const uniqueCycles = new Map<string, StatementCycleData>();
-    cycles.forEach((cycle) => {
-      const rangeKey = `${cycle.startDate.getTime()}_${cycle.endDate.getTime()}`;
-      const canonicalId = `${cycle.userId}_${cycle.cardId}_${cycle.startDate.toISOString().slice(0, 10)}`;
-      const existing = uniqueCycles.get(rangeKey);
-      if (!existing || cycle.id === canonicalId || (existing.id !== canonicalId && (cycle.createdAt?.toMillis() || 0) > (existing.createdAt?.toMillis() || 0))) {
-        uniqueCycles.set(rangeKey, cycle);
-      }
-    });
-
-    return [...uniqueCycles.values()].map((cycle) => {
+    return cycles.map((cycle) => {
       const cycleTx = txByCycle[cycle.id] || [];
       const txCount = cycleTx.length;
       
@@ -120,20 +109,36 @@ export default function StatementsPage() {
         totalDeposits += tx.deposit;
       });
 
-      const outstanding = Math.max(0, totalSpend - totalDeposits);
+      const outstanding = totalSpend - totalDeposits;
       
       return {
         ...cycle,
         txCount,
+        totalSpend,
         outstanding,
       };
     });
   }, [cycles, txByCycle]);
 
-  // Filter cycles by selected year
-  const filteredCycles = computedCycles.filter(
-    (c) => c.year.toString() === selectedYear
-  );
+  // A statement belongs to the year it closes in, like the bank's bill.
+  const years = [...new Set(computedCycles.map((c) => c.endDate.getFullYear().toString()))].sort().reverse();
+  const selectedYear = years.includes(pickedYear) ? pickedYear : ALL_YEARS;
+  const filteredCycles = computedCycles.filter((c) => selectedYear === ALL_YEARS || c.endDate.getFullYear().toString() === selectedYear);
+  const currentCycleKey = getCycleId(getCycleBounds(new Date(), activeCard?.cycleStartDay).startDate);
+  const unpaid = computedCycles.filter((c) => !c.paidAt && c.status === "OPEN" && c.totalSpend > 0 && c.endDate < new Date());
+  const unpaidTotal = unpaid.reduce((sum, c) => sum + c.totalSpend, 0);
+
+  const getStatus = (c: (typeof computedCycles)[number]) => {
+    if (c.id.endsWith(currentCycleKey)) return { label: "Current", className: "bg-blue-500/10 text-blue-400" };
+    if (c.endDate > new Date()) return { label: "Upcoming", className: "bg-zinc-800 text-zinc-400" };
+    if (c.paidAt) return { label: "Paid", className: "bg-green-500/10 text-green-400" };
+    if (c.status === "CLOSED") return { label: "Locked", className: "bg-zinc-800 text-zinc-400" };
+    if (c.totalSpend === 0) return { label: "No spend", className: "bg-zinc-800 text-zinc-400" };
+    if (!activeCard?.dueDays) return { label: "Unpaid", className: "bg-amber-500/10 text-amber-400" };
+    const due = getDueDate(c.endDate, activeCard.dueDays);
+    if (due < new Date()) return { label: "Overdue", className: "bg-red-500/10 text-red-400" };
+    return { label: `Due ${due.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`, className: "bg-amber-500/10 text-amber-400" };
+  };
 
   if (loading) {
     return (
@@ -152,92 +157,74 @@ export default function StatementsPage() {
       {/* Header with Year Selector */}
       <div className="flex justify-between items-center border-b border-zinc-800 pb-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Statement Archive</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-white">Statements</h2>
           <p className="text-xs text-zinc-500 mt-1">
-            Browse outstanding metrics and transaction histories by billing cycle.
+            One bill per billing cycle. Open one to mark it as paid.
           </p>
         </div>
 
         {/* Year Dropdown */}
-        <div className="w-32">
-          <Select value={selectedYear} onValueChange={(val) => val && setSelectedYear(val)}>
+        {years.length > 1 && <div className="w-32 shrink-0">
+          <Select value={selectedYear} onValueChange={(val) => val && setPickedYear(val)}>
             <SelectTrigger className="bg-zinc-900 border-zinc-800 text-zinc-100 rounded-xl h-10 font-semibold cursor-pointer">
               <SelectValue placeholder="Year" />
             </SelectTrigger>
             <SelectContent className="bg-zinc-900 border-zinc-800 text-zinc-100 rounded-lg">
-              {years.map((y) => (
+              {[ALL_YEARS, ...years].map((y) => (
                 <SelectItem key={y} value={y.toString()} className="hover:bg-zinc-800 text-xs">
                   {y}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-        </div>
+        </div>}
       </div>
+
+      {unpaid.length > 0 && (
+        <div className="flex items-center justify-between rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4">
+          <span className="text-xs text-amber-200">{unpaid.length} unpaid {unpaid.length === 1 ? "bill" : "bills"}</span>
+          <span className="text-base font-bold text-white">₹{formatINR(unpaidTotal)}</span>
+        </div>
+      )}
 
       {/* Statement Cycles List */}
       {filteredCycles.length === 0 ? (
         <div className="bg-[#111113] border border-zinc-800 border-dashed rounded-2xl p-12 text-center text-zinc-500 text-sm">
-          No billing statements recorded for year {selectedYear}.
+          No statements yet. They appear as you add transactions.
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">
           {filteredCycles.map((c) => {
             const isClosed = c.status === "CLOSED";
+            const status = getStatus(c);
 
             return (
               <Link
                 key={c.id}
                 href={`/statements/detail?cycleId=${encodeURIComponent(c.id)}`}
                 className={cn(
-                  "bg-[#111113] border border-zinc-800 hover:border-zinc-700/80 p-5 rounded-2xl flex items-center justify-between gap-6 transition-all group relative overflow-hidden",
+                  "bg-[#111113] border border-zinc-800 hover:border-zinc-700/80 p-5 rounded-2xl flex items-center justify-between gap-3 transition-all group relative overflow-hidden",
                   isClosed && "opacity-90 border-dashed"
                 )}
               >
-                <div className="flex-1 min-w-0 space-y-1">
-                  <div className="flex items-center gap-2.5">
-                    {/* Calendar icon */}
-                    <div className="h-8 w-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-500">
-                      <Calendar className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-base text-zinc-100 group-hover:text-blue-400 transition-colors">
-                        {c.title}
-                      </h3>
-                      <p className="text-xs text-zinc-500">
-                        {c.startDate.toLocaleDateString("en-US", { year: "numeric" })}
-                      </p>
-                    </div>
-                  </div>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-bold text-zinc-100 transition-colors group-hover:text-blue-400">
+                    {getCycleRange(c.startDate, c.endDate)}
+                  </h3>
+                  <p className="mt-2 flex items-center gap-2 text-[10px] text-zinc-500">
+                    <span className={cn("rounded px-2 py-1 font-semibold", status.className)}>{status.label}</span>
+                    {isClosed && <Lock aria-label="Locked" className="h-3 w-3" />}
+                    {c.txCount} {c.txCount === 1 ? "transaction" : "transactions"}
+                  </p>
                 </div>
 
-                {/* Status & outstanding */}
-                <div className="flex items-center gap-6">
-                  {/* Status Indicator */}
-                  <div className="hidden sm:flex items-center gap-1.5 text-xs text-zinc-400">
-                    {isClosed ? (
-                      <span className="flex items-center gap-1 rounded bg-zinc-800 px-2 py-1 text-[10px] font-semibold text-zinc-400 border border-zinc-700">
-                        <Lock className="h-3 w-3" /> Locked
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-1 rounded bg-green-500/10 px-2 py-1 text-[10px] font-semibold text-green-400 border border-green-500/20">
-                        <Unlock className="h-3 w-3 animate-pulse" /> Open
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Calculations summary */}
+                <div className="flex shrink-0 items-center gap-3">
                   <div className="text-right">
-                    <p className="text-xs text-zinc-500 font-medium mb-0.5">Outstanding</p>
-                    <p className="text-base font-bold text-zinc-100">
-                      ₹{formatINR(c.outstanding)}
-                    </p>
-                    <p className="text-[10px] text-zinc-500 mt-0.5">
-                      {c.txCount} transaction(s)
-                    </p>
+                    <p className="text-[10px] text-zinc-500">Bill total</p>
+                    <p className="text-base font-bold text-zinc-100">₹{formatINR(c.totalSpend)}</p>
+                    <p className="mt-0.5 text-[10px] text-zinc-500">₹{formatINR(c.outstanding)} outstanding</p>
                   </div>
-
-                  <ChevronRight className="h-5 w-5 text-zinc-600 group-hover:text-zinc-400 transition-colors shrink-0" />
+                  <ChevronRight className="h-5 w-5 shrink-0 text-zinc-600 transition-colors group-hover:text-zinc-400" />
                 </div>
               </Link>
             );

@@ -306,7 +306,8 @@ Features:
 - Delete Transaction
 - Search
 - Filter by Bucket
-- Filter by Statement
+- Filter by Date Range
+- Grouped by Month
 
 ---
 
@@ -317,7 +318,9 @@ Browse historical billing cycles.
 Features:
 
 - Year Filter
-- Statement Archive
+- Bill Total and Payment Status
+- Mark as Paid
+- Lock and Reopen
 - Statement Details
 - Historical Transactions
 - Liability Summaries

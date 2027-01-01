@@ -94,7 +94,7 @@ export default function RootLayout({
             <body className="min-h-full flex flex-col bg-[#09090B] text-zinc-100 font-body selection:bg-blue-500/20 selection:text-white">
                 <AuthProvider>
                     <LayoutWrapper>{children}</LayoutWrapper>
-                    <Toaster theme="dark" position="top-center" closeButton />
+                    <Toaster theme="dark" position="top-center" closeButton mobileOffset={{ top: "calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 16px)" }} />
                 </AuthProvider>
             </body>
         </html>

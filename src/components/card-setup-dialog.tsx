@@ -5,10 +5,13 @@ import { CreditCard } from "lucide-react";
 import { useAuth } from "../context/auth-context";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { toast } from "sonner";
+import { CycleDaySelect } from "./cycle-day-select";
 
 export function CardSetupDialog() {
   const { completeCardSetup, profile } = useAuth();
   const [name, setName] = useState("");
+  const [cycleDay, setCycleDay] = useState(profile?.cycleStartDay || 17);
   const [saving, setSaving] = useState(false);
 
   const submit = async (event: React.FormEvent) => {
@@ -16,10 +19,10 @@ export function CardSetupDialog() {
     if (!name.trim()) return;
     setSaving(true);
     try {
-      await completeCardSetup(name);
+      await completeCardSetup(name, cycleDay);
     } catch (error) {
       console.error("Card setup failed:", error);
-      alert("Could not set up your card. Please try again.");
+      toast.error("Could not set up your card. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -30,6 +33,7 @@ export function CardSetupDialog() {
       <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400"><CreditCard className="h-5 w-5" /></div>
       <div><h2 className="text-xl font-bold text-white">Name your first card</h2><p className="mt-1 text-xs leading-relaxed text-zinc-400">{profile ? "We’ll attach transactions you’ve already tracked to this card." : "Add a card before recording transactions."}</p></div>
       <div className="space-y-1.5"><label className="text-xs font-semibold text-zinc-300">Card name</label><Input autoFocus required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. HDFC Regalia" className="h-11 rounded-xl border-zinc-800 bg-zinc-900 text-zinc-100" /></div>
+      <CycleDaySelect id="first-card-cycle-day" value={cycleDay} onChange={setCycleDay} />
       <Button type="submit" disabled={saving || !name.trim()} className="h-11 w-full rounded-xl bg-blue-500 font-semibold text-black hover:bg-blue-600">{saving ? "Setting up..." : "Continue"}</Button>
     </form>
   </div>;

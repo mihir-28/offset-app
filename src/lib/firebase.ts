@@ -29,10 +29,12 @@ let db: Firestore;
 
 if (isConfigValid) {
   try {
-    app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    // Read before initializeApp: afterwards getApps() is never empty and the cache would be skipped.
+    const alreadyInitialized = getApps().length > 0;
+    app = alreadyInitialized ? getApp() : initializeApp(firebaseConfig);
     auth = getAuth(app);
     
-    if (getApps().length) {
+    if (alreadyInitialized || typeof window === "undefined") {
       db = getFirestore(app);
     } else {
       db = initializeFirestore(app, {

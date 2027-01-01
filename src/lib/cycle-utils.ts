@@ -79,14 +79,32 @@ export function getCycleTitle(startDate: Date, endDate: Date): string {
   return `${startDay} ${startMonthStr} - ${endDay} ${endMonthStr}`;
 }
 
-/**
- * Returns list of years for selection, e.g., from 2024 to current year + 1
- */
-export function getYearOptions(): number[] {
-  const currentYear = new Date().getFullYear();
-  const years = [];
-  for (let y = currentYear + 1; y >= 2024; y--) {
-    years.push(y);
-  }
-  return years;
+/** Like getCycleTitle, but with the year on both ends: "22 Dec 2026 - 21 Jan 2027" */
+export function getCycleRange(startDate: Date, endDate: Date): string {
+  const format = (date: Date) => `${date.getDate()} ${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`;
+  return `${format(startDate)} - ${format(endDate)}`;
+}
+
+/** Payment due date: dueDays after the statement closes. */
+export function getDueDate(endDate: Date, dueDays: number): Date {
+  return new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate() + dueDays, 23, 59, 59, 999);
+}
+
+/** Start date encoded in a cycle document ID. Unlike Date getters, this does not depend on the device time zone. */
+export function getCycleIdDate(cycleId: string): Date | null {
+  const match = /(\d{4})-(\d{2})-(\d{2})$/.exec(cycleId);
+  return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+}
+
+/** True when a cycle was created for a different billing day than the card uses now. */
+export function isStaleCycleId(cycleId: string, cycleStartDay: number): boolean {
+  const start = getCycleIdDate(cycleId);
+  return start !== null && start.getDate() !== cycleStartDay;
+}
+
+/** The cycle that replaces a stale one: whichever covers the middle of its period. */
+export function getReplacementBounds(staleCycleId: string, cycleStartDay: number): CycleBounds | null {
+  const start = getCycleIdDate(staleCycleId);
+  if (!start) return null;
+  return getCycleBounds(new Date(start.getFullYear(), start.getMonth(), start.getDate() + 15), cycleStartDay);
 }

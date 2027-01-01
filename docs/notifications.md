@@ -1,34 +1,25 @@
 # Billing reminders
 
-Offset sends reminders per enabled device: browser Web Push for the PWA and Firebase Cloud Messaging (FCM) for Android.
+## Android
 
-- 3 days before a card's billing cycle starts.
-- 1 day after bill generation.
-- 10 days after bill generation.
+Reminders are scheduled on the device with `@capacitor/local-notifications`. They need no server, and the plugin restores them after a reboot.
 
-## Setup
+- 2 days before a statement closes.
+- If the card has a payment due date: 3 days before, and on the due date.
+- Otherwise: 1 and 10 days after the bill is generated.
+- Payment reminders are skipped for statements that are marked as paid or locked.
 
-Generate VAPID keys once:
+The next six months are planned at each app launch and after each card or statement change (`src/lib/local-reminders.ts`, `src/lib/reminder-plan.ts`).
 
-```powershell
-npx web-push generate-vapid-keys
-```
+## Web / PWA
 
-Set the VAPID values plus Firebase Admin credentials from `.env.example`. `NEXT_PUBLIC_VAPID_PUBLIC_KEY` is safe for the browser; never expose `VAPID_PRIVATE_KEY` or service-account credentials.
+Browsers cannot schedule reminders, so a daily job sends Web Push: 3 days before a cycle starts, then 1 and 10 days after the bill is generated.
 
-For Android, add the Firebase project's `google-services.json` to `android/app/google-services.json`. The Android app ID must be `com.afterthought.offset`. This file is intentionally ignored by Git. When preparing an APK, run one web build and then sync native assets:
+`.github/workflows/billing-reminders.yml` runs the job at 10:00 IST once it is turned on:
 
-```powershell
-npm run build
-npx cap sync android
-```
+1. Add these repository secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `FIREBASE_SERVICE_ACCOUNT_JSON`.
+2. Set the repository variable `REMINDERS_ENABLED` to `true`.
 
-Deploy the updated Firestore rules. Then schedule this command once daily, after 09:00 in `REMINDER_TIME_ZONE`:
+The public key must match the `NEXT_PUBLIC_VAPID_PUBLIC_KEY` used for the web build. To run the job by hand: `npm run send-billing-reminders`. It sends real notifications.
 
-```powershell
-npm run send-billing-reminders
-```
-
-Use any reliable scheduler with Node.js and access to Firestore, such as Cloud Scheduler with Cloud Run, GitHub Actions with protected secrets, or a server cron job. Static Firebase Hosting cannot run this worker itself.
-
-Existing cards receive required non-sensitive billing-day metadata when their owner next signs in. Each reminder is deduplicated per card, device, reminder type, and date.
+Reminders are deduplicated per card, device, type, and date.

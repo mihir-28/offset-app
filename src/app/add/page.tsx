@@ -9,7 +9,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { Calendar as CalendarIcon, ChevronLeft, Trash2 } from "lucide-react";
 import { useAuth } from "../../context/auth-context";
 import { db } from "../../lib/firebase";
-import { addTransaction, updateTransaction, DEFAULT_BUCKETS, deleteTransaction, TransactionData, decryptTransactionDoc } from "../../lib/db-helpers";
+import { addTransaction, updateTransaction, DEFAULT_BUCKETS, TransactionData, decryptTransactionDoc } from "../../lib/db-helpers";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Calendar } from "../../components/ui/calendar";
@@ -17,28 +17,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/pop
 import { cn, formatINR } from "../../lib/utils";
 import { evaluateAmountExpression } from "../../lib/calculator";
 import { AmountInput, AmountInputGroup } from "../../components/amount-input";
-
-const getBucketColor = (bucketName: string) => {
-  const themes = [
-    { text: "text-blue-400", bg: "bg-blue-400/10", border: "border-blue-400/20", solid: "bg-blue-500" }, // 0: Blue (HOME)
-    { text: "text-purple-400", bg: "bg-purple-400/10", border: "border-purple-400/20", solid: "bg-purple-500" }, // 1: Purple (MINE)
-    { text: "text-emerald-400", bg: "bg-emerald-400/10", border: "border-emerald-400/20", solid: "bg-emerald-500" }, // 2: Emerald
-    { text: "text-amber-400", bg: "bg-amber-400/10", border: "border-amber-400/20", solid: "bg-amber-500" }, // 3: Amber
-    { text: "text-rose-400", bg: "bg-rose-400/10", border: "border-rose-400/20", solid: "bg-rose-500" }, // 4: Rose
-    { text: "text-cyan-400", bg: "bg-cyan-400/10", border: "border-cyan-400/20", solid: "bg-cyan-500" }, // 5: Cyan
-  ];
-
-  const nameUpper = bucketName.toUpperCase();
-  if (nameUpper === "HOME") return themes[0];
-  if (nameUpper === "MINE") return themes[1];
-
-  let hash = 0;
-  for (let i = 0; i < bucketName.length; i++) {
-    hash = bucketName.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const index = 2 + (Math.abs(hash) % 4); // Maps dynamically to indices 2..5
-  return themes[index];
-};
+import { toast } from "sonner";
+import { confirmDeleteTransaction } from "../../components/delete-transaction";
+import { getBucketColor } from "../../lib/bucket-colors";
 
 const transactionSchema = z.object({
   transactionName: z.string().min(1, "Transaction name is required"),
@@ -187,25 +168,18 @@ export default function AddTransactionPage() {
       router.push("/");
     } catch (error) {
       const err = error as { message?: string };
-      alert(err?.message || "Failed to save transaction.");
+      toast.error(err?.message || "Failed to save transaction.");
     } finally {
       setLoading(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!editId || !confirm("Are you sure you want to delete this transaction?")) return;
+    if (!editId) return;
     setDeleteLoading(true);
-
-    try {
-      await deleteTransaction(editId);
-      router.push("/");
-    } catch (error) {
-      console.error("Delete failed:", error);
-      alert("Delete failed: " + (error as { message?: string }).message);
-    } finally {
-      setDeleteLoading(false);
-    }
+    const deleted = await confirmDeleteTransaction(editId);
+    setDeleteLoading(false);
+    if (deleted) router.push("/");
   };
 
   if (loadingTx) {

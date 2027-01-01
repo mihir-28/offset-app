@@ -1,0 +1,28 @@
+# Web/PWA reminders only. The Android app schedules its own on the device.
+# To turn on: add the secrets below, then set the repository variable REMINDERS_ENABLED to "true".
+name: Billing reminders
+on:
+  schedule:
+    - cron: "30 4 * * *" # 10:00 Asia/Kolkata
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  send:
+    if: vars.REMINDERS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run send-billing-reminders
+        env:
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          REMINDER_TIME_ZONE: Asia/Kolkata

@@ -1,10 +1,7 @@
 import {
   collection,
   doc,
-  setDoc,
-  addDoc,
   getDoc,
-  updateDoc,
   serverTimestamp,
   Timestamp,
   getDocs,
@@ -16,7 +13,8 @@ import {
   QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { db } from "./firebase";
-import { getCycleBounds, getCycleId, getCycleTitle } from "./cycle-utils";
+import { commitBatch, setDoc, updateDoc } from "./firestore-write";
+import { getCycleBounds, getCycleId, getCycleTitle, getReplacementBounds, isStaleCycleId } from "./cycle-utils";
 import { EncryptedPayload, decryptForUser, encryptForUser, hasEncryptedPayload } from "./crypto";
 
 export const DEFAULT_BUCKETS = ["Default"];
@@ -46,6 +44,7 @@ export interface StatementCycleData {
   title: string;
   year: number;
   status: "OPEN" | "CLOSED";
+  paidAt?: string;
   createdAt?: Timestamp;
   encryptedPayload?: EncryptedPayload;
 }
@@ -55,6 +54,8 @@ export interface CardData {
   userId: string;
   name: string;
   cycleStartDay: number;
+  /** Days between statement close and payment due date. Unset means the user has not told us. */
+  dueDays?: number;
   buckets?: string[];
   archived?: boolean;
   createdAt?: Timestamp;
@@ -75,11 +76,13 @@ interface EncryptedStatementPayload {
   title: string;
   year: number;
   status: "OPEN" | "CLOSED";
+  paidAt?: string;
 }
 
 interface EncryptedCardPayload {
   name: string;
   cycleStartDay: number;
+  dueDays?: number;
   buckets?: string[];
 }
 
@@ -110,18 +113,19 @@ async function encryptStatementPayload(userId: string, data: Omit<StatementCycle
     title: data.title,
     year: data.year,
     status: data.status,
+    paidAt: data.paidAt,
   });
 }
 
-async function encryptCardPayload(userId: string, name: string, cycleStartDay: number, buckets: string[]) {
-  return encryptForUser<EncryptedCardPayload>(userId, { name, cycleStartDay, buckets });
+async function encryptCardPayload(userId: string, { name, cycleStartDay, dueDays, buckets }: EncryptedCardPayload) {
+  return encryptForUser<EncryptedCardPayload>(userId, { name, cycleStartDay, dueDays, buckets });
 }
 
 export async function decryptCardDoc(data: DocumentData, fallbackId?: string): Promise<CardData> {
   const payload: EncryptedCardPayload = data.encryptedPayload
     ? await decryptForUser<EncryptedCardPayload>(data.userId, data.encryptedPayload)
     : { name: data.name || "Card", cycleStartDay: Number(data.cycleStartDay) || 17 };
-  return { id: data.id || fallbackId || "", userId: data.userId, name: payload.name, cycleStartDay: payload.cycleStartDay, buckets: Array.isArray(payload.buckets) && payload.buckets.length ? payload.buckets : undefined, archived: Boolean(data.archived), createdAt: data.createdAt, updatedAt: data.updatedAt };
+  return { id: data.id || fallbackId || "", userId: data.userId, name: payload.name, cycleStartDay: payload.cycleStartDay, dueDays: payload.dueDays, buckets: Array.isArray(payload.buckets) && payload.buckets.length ? payload.buckets : undefined, archived: Boolean(data.archived), createdAt: data.createdAt, updatedAt: data.updatedAt };
 }
 
 export async function getCards(userId: string): Promise<CardData[]> {
@@ -134,12 +138,12 @@ export async function createCard(userId: string, name: string, cycleStartDay = 1
   const trimmedName = name.trim();
   if (!trimmedName) throw new Error("Card name is required.");
   const ref = doc(collection(db, "cards"));
-  await setDoc(ref, { id: ref.id, userId, archived: false, notificationCycleStartDay: cycleStartDay, encryptedPayload: await encryptCardPayload(userId, trimmedName, cycleStartDay, buckets), encryptionVersion: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  await setDoc(ref, { id: ref.id, userId, archived: false, notificationCycleStartDay: cycleStartDay, encryptedPayload: await encryptCardPayload(userId, { name: trimmedName, cycleStartDay, buckets }), encryptionVersion: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   return { id: ref.id, userId, name: trimmedName, cycleStartDay, buckets, archived: false };
 }
 
-export async function updateCard(userId: string, cardId: string, name: string, cycleStartDay: number, buckets = DEFAULT_BUCKETS): Promise<void> {
-  await updateDoc(doc(db, "cards", cardId), { notificationCycleStartDay: cycleStartDay, encryptedPayload: await encryptCardPayload(userId, name.trim(), cycleStartDay, buckets), encryptionVersion: 1, updatedAt: serverTimestamp() });
+export async function updateCard(card: CardData): Promise<void> {
+  await updateDoc(doc(db, "cards", card.id), { notificationCycleStartDay: card.cycleStartDay, encryptedPayload: await encryptCardPayload(card.userId, { ...card, name: card.name.trim(), buckets: card.buckets || DEFAULT_BUCKETS }), encryptionVersion: 1, updatedAt: serverTimestamp() });
 }
 
 export async function ensureCardNotificationMetadata(userId: string): Promise<void> {
@@ -213,6 +217,7 @@ export async function decryptStatementCycleDoc(
       title: payload.title,
       year: Number(payload.year),
       status: payload.status,
+      paidAt: payload.paidAt,
       createdAt: encryptedDoc.createdAt,
       encryptedPayload: encryptedDoc.encryptedPayload,
     };
@@ -303,7 +308,7 @@ export async function migrateLegacyPlaintextData(userId: string): Promise<void> 
   }
 
   if (hasChanges) {
-    await batch.commit();
+    await commitBatch(batch);
   }
 }
 
@@ -316,7 +321,7 @@ export async function migrateUserDataToCard(userId: string, cardId: string): Pro
   for (let index = 0; index < updates.length; index += 400) {
     const batch = writeBatch(db);
     updates.slice(index, index + 400).forEach((item) => batch.update(item.ref, { cardId }));
-    await batch.commit();
+    await commitBatch(batch);
   }
 }
 
@@ -328,8 +333,10 @@ export async function migrateCardsAndCycles(userId: string, legacyBuckets: strin
   const cards = await getCards(userId);
   for (const card of cards) {
     if (!card.buckets?.length) {
-      await updateCard(userId, card.id, card.name, card.cycleStartDay, legacyBuckets);
+      await updateCard({ ...card, buckets: legacyBuckets });
     }
+    // Repairs leftovers from older versions, and finishes a billing-day change that was interrupted.
+    await rebuildStaleCycles(card);
   }
 
   const cycleSnap = await getDocs(query(collection(db, "statementCycles"), where("userId", "==", userId)));
@@ -381,14 +388,14 @@ export async function migrateCardsAndCycles(userId: string, legacyBuckets: strin
       affectedTransactions.slice(index, index + 450).forEach((transaction) => {
         batch.update(transaction.ref, { cycleId: canonicalId, updatedAt: serverTimestamp() });
       });
-      await batch.commit();
+      await commitBatch(batch);
     }
 
     const duplicateRefs = duplicates.filter((cycle) => cycle.id !== canonicalId);
     for (let index = 0; index < duplicateRefs.length; index += 450) {
       const batch = writeBatch(db);
       duplicateRefs.slice(index, index + 450).forEach((cycle) => batch.delete(doc(db, "statementCycles", cycle.id)));
-      await batch.commit();
+      await commitBatch(batch);
     }
   }
 }
@@ -480,7 +487,9 @@ export async function addTransaction(
   }
 
   const transactionsCol = collection(db, "transactions");
-  const docRef = await addDoc(transactionsCol, {
+  const docRef = doc(transactionsCol);
+  await setDoc(docRef, {
+    id: docRef.id,
     userId,
     cardId,
     cycleId: fullCycleId,
@@ -491,7 +500,6 @@ export async function addTransaction(
     updatedAt: serverTimestamp(),
   });
 
-  await updateDoc(docRef, { id: docRef.id });
   return docRef.id;
 }
 
@@ -623,7 +631,12 @@ export async function deleteTransaction(transactionId: string): Promise<void> {
   });
 }
 
-export async function closeCycle(fullCycleId: string): Promise<void> {
+export async function restoreTransaction(transactionId: string): Promise<void> {
+  await updateDoc(doc(db, "transactions", transactionId), { deleted: false, updatedAt: serverTimestamp() });
+}
+
+/** Changes a statement's lock and/or paid state. Pass paidAt: undefined to mark it unpaid. */
+export async function updateCycle(fullCycleId: string, changes: Partial<Pick<StatementCycleData, "status" | "paidAt">>): Promise<void> {
   const cycleDocRef = doc(db, "statementCycles", fullCycleId);
   const cycleSnap = await getDoc(cycleDocRef);
   if (!cycleSnap.exists()) {
@@ -632,49 +645,64 @@ export async function closeCycle(fullCycleId: string): Promise<void> {
   const cycle = await decryptStatementCycleDoc(cycleSnap.data(), cycleSnap.id);
 
   await updateDoc(cycleDocRef, {
-    encryptedPayload: await encryptStatementPayload(cycle.userId, {
-      ...cycle,
-      status: "CLOSED",
-    }),
+    encryptedPayload: await encryptStatementPayload(cycle.userId, { ...cycle, ...changes }),
     encryptionVersion: 1,
     ...deleteStatementPlainFields(),
   });
 }
 
-export async function migrateTransactionsToNewCycleDay(
-  userId: string,
-  cardId: string,
-  newCycleStartDay: number
-): Promise<void> {
-  const transactionsCol = collection(db, "transactions");
-  const txQuery = query(transactionsCol, where("userId", "==", userId), where("cardId", "==", cardId));
+/**
+ * Moves everything filed under a previous billing day into cycles for the card's current day.
+ * Locks and paid marks carry over to the replacement statement, then the old cycle is removed.
+ * Safe to re-run: old cycles are only deleted after their transactions have moved.
+ */
+export async function rebuildStaleCycles(card: CardData): Promise<void> {
+  const { userId, id: cardId, cycleStartDay } = card;
+  const ownedByCard = [where("userId", "==", userId), where("cardId", "==", cardId)];
+  const cycleSnap = await getDocs(query(collection(db, "statementCycles"), ...ownedByCard));
+  const staleDocs = cycleSnap.docs.filter((cycle) => isStaleCycleId(cycle.id, cycleStartDay));
+  const txSnap = await getDocs(query(collection(db, "transactions"), ...ownedByCard));
+  const staleTransactions = txSnap.docs.filter((tx) => isStaleCycleId(tx.data().cycleId || "", cycleStartDay));
+  if (!staleDocs.length && !staleTransactions.length) return;
 
-  const querySnap = await getDocs(txQuery);
-  const batch = writeBatch(db);
-  let hasChanges = false;
+  const cycleIds = new Map<string, Promise<string>>();
+  const cycleIdFor = (date: Date) => {
+    const key = getCycleId(getCycleBounds(date, cycleStartDay).startDate);
+    if (!cycleIds.has(key)) cycleIds.set(key, getOrCreateCycle(userId, cardId, date, cycleStartDay));
+    return cycleIds.get(key)!;
+  };
 
-  for (const docSnap of querySnap.docs) {
+  const moves = await Promise.all(staleTransactions.map(async (docSnap) => {
     const tx = await decryptTransactionDoc(docSnap.data(), docSnap.id);
-    if (tx.deleted) continue;
+    return { ref: docSnap.ref, cycleId: await cycleIdFor(tx.transactionDate) };
+  }));
 
-    const newCycleId = await getOrCreateCycle(userId, cardId, tx.transactionDate, newCycleStartDay);
-
-    if (tx.cycleId !== newCycleId || !hasEncryptedPayload(docSnap.data())) {
-      batch.update(docSnap.ref, {
-        id: tx.id || docSnap.id,
-        userId,
-        cardId,
-        cycleId: newCycleId,
-        encryptedPayload: await encryptTransactionPayload(userId, tx),
-        encryptionVersion: 1,
-        updatedAt: serverTimestamp(),
-        ...deleteTransactionPlainFields(),
-      });
-      hasChanges = true;
-    }
+  for (const docSnap of staleDocs) {
+    const stale = await decryptStatementCycleDoc(docSnap.data(), docSnap.id);
+    const replacement = getReplacementBounds(docSnap.id, cycleStartDay);
+    if (!replacement || replacement.endDate > new Date()) continue;
+    if (stale.status !== "CLOSED" && !stale.paidAt) continue;
+    await updateCycle(await cycleIdFor(replacement.startDate), {
+      ...(stale.status === "CLOSED" && { status: "CLOSED" as const }),
+      ...(stale.paidAt && { paidAt: stale.paidAt }),
+    });
   }
 
-  if (hasChanges) {
-    await batch.commit();
+  for (let index = 0; index < moves.length; index += 400) {
+    const batch = writeBatch(db);
+    moves.slice(index, index + 400).forEach(({ ref, cycleId }) => batch.update(ref, { cycleId, updatedAt: serverTimestamp() }));
+    await commitBatch(batch);
   }
+  for (let index = 0; index < staleDocs.length; index += 400) {
+    const batch = writeBatch(db);
+    staleDocs.slice(index, index + 400).forEach((cycle) => batch.delete(cycle.ref));
+    await commitBatch(batch);
+  }
+}
+
+/** Card first, cycles second: if this is interrupted, the next launch finishes the rebuild. */
+export async function changeCycleStartDay(card: CardData, cycleStartDay: number): Promise<void> {
+  const updated = { ...card, cycleStartDay };
+  await updateCard(updated);
+  await rebuildStaleCycles(updated);
 }

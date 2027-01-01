@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "../context/auth-context";
 import { db } from "../lib/firebase";
 import { getCycleBounds, getCycleId } from "../lib/cycle-utils";
-import { DEFAULT_BUCKETS, getOrCreateCycle, deleteTransaction, TransactionData, StatementCycleData, decryptTransactionDoc, decryptStatementCycleDoc } from "../lib/db-helpers";
+import { DEFAULT_BUCKETS, getOrCreateCycle, TransactionData, StatementCycleData, decryptTransactionDoc, decryptStatementCycleDoc } from "../lib/db-helpers";
 import {
   collection,
   query,
@@ -20,28 +20,9 @@ import { addTransaction } from "../lib/db-helpers";
 import { cn, formatINR } from "../lib/utils";
 import { evaluateAmountExpression } from "../lib/calculator";
 import { AmountInput, AmountInputGroup } from "../components/amount-input";
-
-const getBucketColor = (bucketName: string) => {
-  const themes = [
-    { text: "text-blue-400", bg: "bg-blue-400/10", surface: "bg-blue-500/10", border: "border-blue-400/20", cardBorder: "border-blue-400/30", hoverBorder: "hover:border-blue-400/50", shine: "bg-blue-400/15", solid: "bg-blue-500" }, // 0: Blue (HOME)
-    { text: "text-purple-400", bg: "bg-purple-400/10", surface: "bg-purple-500/10", border: "border-purple-400/20", cardBorder: "border-purple-400/30", hoverBorder: "hover:border-purple-400/50", shine: "bg-purple-400/15", solid: "bg-purple-500" }, // 1: Purple (MINE)
-    { text: "text-emerald-400", bg: "bg-emerald-400/10", surface: "bg-emerald-500/10", border: "border-emerald-400/20", cardBorder: "border-emerald-400/30", hoverBorder: "hover:border-emerald-400/50", shine: "bg-emerald-400/15", solid: "bg-emerald-500" }, // 2: Emerald
-    { text: "text-amber-400", bg: "bg-amber-400/10", surface: "bg-amber-500/10", border: "border-amber-400/20", cardBorder: "border-amber-400/30", hoverBorder: "hover:border-amber-400/50", shine: "bg-amber-400/15", solid: "bg-amber-500" }, // 3: Amber
-    { text: "text-rose-400", bg: "bg-rose-400/10", surface: "bg-rose-500/10", border: "border-rose-400/20", cardBorder: "border-rose-400/30", hoverBorder: "hover:border-rose-400/50", shine: "bg-rose-400/15", solid: "bg-rose-500" }, // 4: Rose
-    { text: "text-cyan-400", bg: "bg-cyan-400/10", surface: "bg-cyan-500/10", border: "border-cyan-400/20", cardBorder: "border-cyan-400/30", hoverBorder: "hover:border-cyan-400/50", shine: "bg-cyan-400/15", solid: "bg-cyan-500" }, // 5: Cyan
-  ];
-
-  const nameUpper = bucketName.toUpperCase();
-  if (nameUpper === "HOME") return themes[0];
-  if (nameUpper === "MINE") return themes[1];
-
-  let hash = 0;
-  for (let i = 0; i < bucketName.length; i++) {
-    hash = bucketName.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const index = 2 + (Math.abs(hash) % 4); // Maps dynamically to indices 2..5
-  return themes[index];
-};
+import { toast } from "sonner";
+import { confirmDeleteTransaction } from "../components/delete-transaction";
+import { getBucketColor } from "../lib/bucket-colors";
 
 export default function Dashboard() {
   const { user, profile, activeCard } = useAuth();
@@ -178,6 +159,8 @@ export default function Dashboard() {
   });
   const totalOutstanding = totalSpend - totalDeposits;
 
+  const daysLeft = cycle ? Math.max(0, Math.ceil((cycle.endDate.getTime() - new Date().getTime()) / 86_400_000)) : 0;
+
   const isCycleClosed = cycle?.status === "CLOSED";
 
   // Desktop Quick Add Handler
@@ -225,7 +208,7 @@ export default function Dashboard() {
       setQuickOwner(buckets[0] || "");
     } catch (err) {
       const errorVal = err as { message?: string };
-      alert(errorVal?.message || "Failed to add transaction.");
+      toast.error(errorVal?.message || "Failed to add transaction.");
     } finally {
       setQuickLoading(false);
     }
@@ -233,7 +216,7 @@ export default function Dashboard() {
 
   const handleEditClick = (tx: TransactionData) => {
     if (isCycleClosed) {
-      alert("This statement cycle is closed and read-only.");
+      toast.error("This statement cycle is closed and read-only.");
       return;
     }
     router.push(`/add?edit=${tx.id}`);
@@ -241,17 +224,10 @@ export default function Dashboard() {
 
   const handleDeleteClick = async (txId: string) => {
     if (isCycleClosed) {
-      alert("This statement cycle is closed and read-only.");
+      toast.error("This statement cycle is closed and read-only.");
       return;
     }
-    if (confirm("Are you sure you want to delete this transaction?")) {
-      try {
-        await deleteTransaction(txId);
-      } catch (err) {
-        const errorVal = err as { message?: string };
-        alert(errorVal?.message || "Failed to delete transaction.");
-      }
-    }
+    await confirmDeleteTransaction(txId);
   };
 
   if (loadingData) {
@@ -291,7 +267,7 @@ export default function Dashboard() {
               {cycle ? cycle.title : "Calculating Cycle..."}
             </h2>
             <p className="text-xs text-zinc-500 mt-1">
-              {cycle && `${cycle.startDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} - ${cycle.endDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`}
+              {cycle && `${cycle.startDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} - ${cycle.endDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} · ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`}
             </p>
           </div>
         </div>
