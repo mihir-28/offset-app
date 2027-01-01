@@ -1,578 +1,120 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { ChevronRight, Plus, Settings } from "lucide-react";
+import { BrandMark } from "../components/brand-mark";
+import { CardSwitcher } from "../components/card-switcher";
+import { markPaid } from "../components/bill-actions";
+import { BigMoney, BillBars, BillsGate, BucketRow, Card, Empty, MarkPaidButton, Ring, Tag, primaryButton, roundButton } from "../components/offset-ui";
+import { TransactionList } from "../components/transaction-list";
 import { useAuth } from "../context/auth-context";
-import { db } from "../lib/firebase";
-import { getCycleBounds, getCycleId } from "../lib/cycle-utils";
-import { DEFAULT_BUCKETS, getOrCreateCycle, TransactionData, StatementCycleData, decryptTransactionDoc, decryptStatementCycleDoc } from "../lib/db-helpers";
-import {
-  collection,
-  query,
-  where,
-  onSnapshot,
-  doc,
-} from "firebase/firestore";
-import { Edit2, Trash2, ShieldCheck, ShieldAlert, ArrowUpRight, ArrowDownLeft, Receipt } from "lucide-react";
-import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
-import { addTransaction } from "../lib/db-helpers";
-import { cn, formatINR } from "../lib/utils";
-import { evaluateAmountExpression } from "../lib/calculator";
-import { AmountInput, AmountInputGroup } from "../components/amount-input";
-import { toast } from "sonner";
-import { confirmDeleteTransaction } from "../components/delete-transaction";
-import { getBucketColor } from "../lib/bucket-colors";
+import { useBills } from "../context/bills-context";
+import { daysUntil, getBillStatus, groupByBucket } from "../lib/bills";
+import { cn, formatDay, formatMoney } from "../lib/utils";
 
-export default function Dashboard() {
-  const { user, profile, activeCard } = useAuth();
-  const router = useRouter();
+function Home() {
+  const { user, profile } = useAuth();
+  const { current, toPay, bills, transactions, buckets, now } = useBills();
+  if (!current || !user) return null;
 
-  // State for cycle & transactions
-  const [cycle, setCycle] = useState<StatementCycleData | null>(null);
-  const [transactions, setTransactions] = useState<TransactionData[]>([]);
-  const [loadingData, setLoadingData] = useState(true);
-
-  // Desktop Quick Add Form State
-  const [quickName, setQuickName] = useState("");
-  const [quickAmount, setQuickAmount] = useState("");
-  const [quickAmountError, setQuickAmountError] = useState("");
-  const [quickDepositError, setQuickDepositError] = useState("");
-  const [quickDeposit, setQuickDeposit] = useState("");
-  const [quickOwner, setQuickOwner] = useState<string>("");
-  const [quickLoading, setQuickLoading] = useState(false);
-
-  const buckets = useMemo(() => activeCard?.buckets || profile?.buckets || DEFAULT_BUCKETS, [activeCard?.buckets, profile?.buckets]);
-  const cycleStartDay = activeCard?.cycleStartDay || 17;
-
-  // Initialize quickOwner when profile/buckets load
-  useEffect(() => {
-    if (buckets.length > 0 && !quickOwner) {
-      const firstBucket = buckets[0];
-      Promise.resolve().then(() => {
-        setQuickOwner(firstBucket);
-      });
-    }
-  }, [buckets, quickOwner]);
-
-  // Calculate current cycle ID on load
-  useEffect(() => {
-    if (!user || !profile || !activeCard) return;
-
-    let unsubscribeTx = () => {};
-    let unsubscribeCycle = () => {};
-
-    const setupData = async () => {
-      try {
-        const bounds = getCycleBounds(new Date(), cycleStartDay);
-        const cycleIdKey = getCycleId(bounds.startDate);
-        const fullCycleId = `${user.uid}_${activeCard.id}_${cycleIdKey}`;
-
-        // Ensure cycle document exists in DB
-        await getOrCreateCycle(user.uid, activeCard.id, new Date(), cycleStartDay);
-
-        // 1. Listen to Cycle Document
-        const cycleDocRef = doc(db, "statementCycles", fullCycleId);
-        unsubscribeCycle = onSnapshot(
-          cycleDocRef,
-          async (docSnap) => {
-            if (docSnap.exists()) {
-              setCycle(await decryptStatementCycleDoc(docSnap.data(), docSnap.id));
-            }
-          },
-          (err) => {
-            console.error("Dashboard cycle load error:", err);
-            setLoadingData(false);
-          }
-        );
-
-        // 2. Listen to Transactions
-        const txQuery = query(
-          collection(db, "transactions"),
-          where("userId", "==", user.uid),
-          where("cardId", "==", activeCard.id),
-          where("cycleId", "==", fullCycleId)
-        );
-
-        unsubscribeTx = onSnapshot(
-          txQuery,
-          async (querySnap) => {
-            const txList = await Promise.all(
-              querySnap.docs.map((docSnap) => decryptTransactionDoc(docSnap.data(), docSnap.id))
-            );
-            const activeTxList = txList.filter((tx) => !tx.deleted);
-
-            // Sort in memory by transactionDate desc, then createdAt desc
-            activeTxList.sort((a, b) => b.transactionDate.getTime() - a.transactionDate.getTime());
-            setTransactions(activeTxList);
-            setLoadingData(false);
-          },
-          (err) => {
-            console.error("Dashboard transactions load error:", err);
-            setLoadingData(false);
-          }
-        );
-      } catch (err) {
-        console.error("Dashboard data load error:", err);
-        setLoadingData(false);
-      }
-    };
-
-    setupData();
-
-    return () => {
-      unsubscribeTx();
-      unsubscribeCycle();
-    };
-  }, [user, profile, activeCard, cycleStartDay]);
-
-  // Calculations
-  const displayBuckets = [...buckets];
-  transactions.forEach((t) => {
-    if (t.owner && !displayBuckets.includes(t.owner)) {
-      displayBuckets.push(t.owner);
-    }
-  });
-
-  const bucketData = displayBuckets.map((bucket) => {
-    let total = 0;
-    let deposits = 0;
-    transactions.forEach((t) => {
-      if (t.owner === bucket) {
-        total += t.amount;
-        deposits += t.deposit;
-      }
-    });
-    return {
-      name: bucket,
-      total,
-      deposits,
-      outstanding: total - deposits,
-    };
-  });
-
-  let totalSpend = 0;
-  let totalDeposits = 0;
-  transactions.forEach((t) => {
-    totalSpend += t.amount;
-    totalDeposits += t.deposit;
-  });
-  const totalOutstanding = totalSpend - totalDeposits;
-
-  const daysLeft = cycle ? Math.max(0, Math.ceil((cycle.endDate.getTime() - new Date().getTime()) / 86_400_000)) : 0;
-
-  const isCycleClosed = cycle?.status === "CLOSED";
-
-  // Desktop Quick Add Handler
-  const handleQuickAddSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user || !activeCard || isCycleClosed) return;
-    if (!quickName.trim() || !quickAmount) return;
-
-    let resolvedAmount = 0;
-    try {
-      resolvedAmount = evaluateAmountExpression(quickAmount);
-      if (resolvedAmount <= 0) {
-        throw new Error("Amount must be greater than 0.");
-      }
-      setQuickAmount(resolvedAmount.toFixed(2));
-      setQuickAmountError("");
-    } catch (error) {
-      setQuickAmountError((error as { message?: string }).message || "Invalid amount expression.");
-      return;
-    }
-
-    let resolvedDeposit = 0;
-    try {
-      resolvedDeposit = evaluateAmountExpression(quickDeposit);
-      setQuickDepositError("");
-    } catch (error) {
-      setQuickDepositError((error as Error).message || "Invalid deposit expression.");
-      return;
-    }
-
-    setQuickLoading(true);
-    try {
-      await addTransaction(user.uid, activeCard.id, {
-        transactionName: quickName,
-        transactionDate: new Date(),
-        amount: resolvedAmount,
-        deposit: resolvedDeposit,
-        owner: quickOwner || buckets[0],
-      }, cycleStartDay);
-
-      // Reset Form
-      setQuickName("");
-      setQuickAmount("");
-      setQuickDeposit("");
-      setQuickOwner(buckets[0] || "");
-    } catch (err) {
-      const errorVal = err as { message?: string };
-      toast.error(errorVal?.message || "Failed to add transaction.");
-    } finally {
-      setQuickLoading(false);
-    }
-  };
-
-  const handleEditClick = (tx: TransactionData) => {
-    if (isCycleClosed) {
-      toast.error("This statement cycle is closed and read-only.");
-      return;
-    }
-    router.push(`/add?edit=${tx.id}`);
-  };
-
-  const handleDeleteClick = async (txId: string) => {
-    if (isCycleClosed) {
-      toast.error("This statement cycle is closed and read-only.");
-      return;
-    }
-    await confirmDeleteTransaction(txId);
-  };
-
-  if (loadingData) {
-    return (
-      <div className="flex flex-col flex-1 items-center justify-center min-h-[50vh] text-zinc-400">
-        <div className="relative w-12 h-12 mb-3">
-          <div className="absolute inset-0 rounded-full border-2 border-blue-500/20 border-t-blue-500 animate-spin"></div>
-          <div className="absolute inset-1 rounded-full border-2 border-purple-500/15 border-b-purple-400 animate-spin duration-1000"></div>
-        </div>
-        <p className="text-xs tracking-widest text-zinc-400 font-sans uppercase animate-pulse">Syncing statement details...</p>
-      </div>
-    );
-  }
+  const closesIn = daysUntil(current.endDate, now);
+  const closes = closesIn <= 0 ? "This bill closes today" : `This bill closes in ${closesIn} ${closesIn === 1 ? "day" : "days"}`;
+  const ahead = current.left < 0;
+  const label = ahead ? "Paid back extra" : "Yours to pay";
+  const status = toPay && getBillStatus(toPay, now);
+  const latest = transactions.slice(0, 4);
 
   return (
-    <div className="flex flex-col lg:flex-row gap-8">
-      {/* Main Dashboard Panel */}
-      <div className="flex-1 space-y-8">
-        {/* Header section */}
-        <div className="flex justify-between items-end border-b border-zinc-800 pb-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-semibold text-blue-400 uppercase tracking-widest">
-                Active Statement
-              </span>
-              {isCycleClosed ? (
-                <span className="flex items-center gap-1 rounded bg-red-500/10 px-1.5 py-0.5 text-[10px] font-medium text-red-400 border border-red-500/20">
-                  <ShieldAlert className="h-3 w-3" /> Locked
-                </span>
-              ) : (
-                <span className="flex items-center gap-1 rounded bg-green-500/10 px-1.5 py-0.5 text-[10px] font-medium text-green-400 border border-green-500/20">
-                  <ShieldCheck className="h-3 w-3" /> Active
-                </span>
-              )}
-            </div>
-            <h2 className="text-2xl font-bold tracking-tight text-white">
-              {cycle ? cycle.title : "Calculating Cycle..."}
-            </h2>
-            <p className="text-xs text-zinc-500 mt-1">
-              {cycle && `${cycle.startDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} - ${cycle.endDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} · ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`}
-            </p>
-          </div>
+    <>
+      <header className="mb-8 hidden items-center justify-between lg:flex">
+        <div>
+          <h1 className="display text-[46px]">Hello, {profile?.name.split(" ")[0] || "there"}</h1>
+          <p className="mt-2 text-lg text-soft">{closes}.</p>
         </div>
+        <Link href="/add" className={cn(primaryButton, "w-auto shrink-0 bg-brand")}><Plus className="size-5" strokeWidth={2.5} /> Add purchase</Link>
+      </header>
 
-        {/* Overall Summary Cards */}
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-          {/* Spend Card */}
-          <div className="bg-[#111113] border border-zinc-800 rounded-2xl p-3 sm:p-5 flex flex-col items-center justify-center text-center group transition-all hover:border-zinc-750" title="Total Spend">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-red-500/10 text-red-400 flex items-center justify-center mb-1.5 sm:mb-2.5">
-              <ArrowUpRight className="h-4 w-4 sm:h-5 sm:w-5" />
+      <div className="grid gap-4 lg:grid-cols-3 lg:gap-5">
+        {/* The one number that matters */}
+        <section className="px-1.5 pt-8 pb-2 lg:hidden">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[17px] text-zinc-300">{label}</p>
+              <BigMoney value={Math.abs(current.left)} className="mt-1 mb-2.5" />
+              <p className="text-sm text-soft">{formatMoney(current.spent)} spent, {formatMoney(current.back)} paid back</p>
             </div>
-            <h3 className="text-xs sm:text-base md:text-xl font-extrabold text-white tracking-tight truncate w-full">
-              ₹{formatINR(totalSpend)}
-            </h3>
+            <Ring spent={current.spent} back={current.back} size={96} />
           </div>
+          <p className="mt-4 text-[15px] text-soft">{closes}</p>
+        </section>
+        <Card className="hidden p-7 lg:block">
+          <h2 className="display text-2xl">This bill</h2>
+          <div className="my-6 flex justify-center">
+            <Ring spent={current.spent} back={current.back} size={232}>
+              <p className="money text-[32px] leading-tight font-bold">{formatMoney(Math.abs(current.left))}</p>
+              <p className="text-sm text-soft">{label.toLowerCase()}</p>
+            </Ring>
+          </div>
+          <p className="text-center text-base text-soft">{formatMoney(current.spent)} spent, {formatMoney(current.back)} paid back</p>
+        </Card>
 
-          {/* Deposits Card */}
-          <div className="bg-[#111113] border border-zinc-800 rounded-2xl p-3 sm:p-5 flex flex-col items-center justify-center text-center group transition-all hover:border-zinc-750" title="Total Deposits">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-green-500/10 text-green-500 flex items-center justify-center mb-1.5 sm:mb-2.5">
-              <ArrowDownLeft className="h-4 w-4 sm:h-5 sm:w-5" />
+        {toPay && status && (
+          <Card className="lg:order-3 lg:flex lg:flex-col lg:bg-brand lg:p-7 lg:text-ink">
+            <div className="flex items-center justify-between gap-3">
+              <Link href={`/statements/detail?cycleId=${encodeURIComponent(toPay.id)}`} className="min-w-0">
+                <p className="text-sm text-soft lg:text-[17px] lg:font-semibold lg:text-ink">{toPay.dueDate ? `Last bill, due ${formatDay(toPay.dueDate, now)}` : "Last bill"}</p>
+                <p className="money mt-1 text-[30px] leading-tight font-bold lg:text-5xl">{formatMoney(toPay.spent)}</p>
+              </Link>
+              <span className="lg:hidden"><Tag tone={status.tone}>{status.label}</Tag></span>
             </div>
-            <h3 className="text-xs sm:text-base md:text-xl font-extrabold text-green-500 tracking-tight truncate w-full">
-              ₹{formatINR(totalDeposits)}
-            </h3>
+            <div className="mt-[18px] lg:hidden"><MarkPaidButton bill={toPay} onPaid={(bill) => void markPaid(user.uid, bill)} /></div>
+            <p className="mt-3 hidden text-base font-medium lg:block">{status.label}</p>
+            <div className="mt-auto hidden lg:block"><MarkPaidButton bill={toPay} onDark onPaid={(bill) => void markPaid(user.uid, bill)} /></div>
+          </Card>
+        )}
+
+        <Card className="lg:order-2 lg:p-7">
+          <h2 className="display text-[21px] lg:text-2xl">Who it&apos;s for</h2>
+          <div className="mt-5 space-y-5">
+            {groupByBucket(current.transactions, buckets).map((bucket) => (
+              <Link key={bucket.name} href={`/transactions?bucket=${encodeURIComponent(bucket.name)}`} className="block transition active:opacity-70"><BucketRow bucket={bucket} /></Link>
+            ))}
           </div>
+        </Card>
 
-          {/* Outstanding Card */}
-          <div className="bg-[#111113] border border-zinc-800 rounded-2xl p-3 sm:p-5 flex flex-col items-center justify-center text-center group transition-all hover:border-zinc-750" title="Total Outstanding">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-blue-500/10 text-blue-400 flex items-center justify-center mb-1.5 sm:mb-2.5">
-              <Receipt className="h-4 w-4 sm:h-5 sm:w-5" />
-            </div>
-            <h3 className="text-xs sm:text-base md:text-xl font-extrabold text-blue-400 tracking-tight truncate w-full">
-              ₹{formatINR(totalOutstanding)}
-            </h3>
+        <Card className="lg:order-4 lg:p-7">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="display text-[21px] lg:text-2xl">Latest</h2>
+            {transactions.length > latest.length && <Link href="/transactions" className="-mr-2 flex h-11 items-center gap-1 px-2 text-[15px] font-semibold text-brand">See all <ChevronRight className="size-4" /></Link>}
           </div>
-        </div>
-
-        {/* Bucket Split Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-          {bucketData.map((b) => {
-            const colors = getBucketColor(b.name);
-            const isConfigured = buckets.includes(b.name);
-            return (
-              <div
-                key={b.name}
-                className={cn(
-                  "relative isolate overflow-hidden rounded-2xl border p-6",
-                  colors.surface,
-                  colors.cardBorder
-                )}
-              >
-                <div className={cn("pointer-events-none absolute -right-16 -top-16 h-40 w-64 -rotate-[25deg] blur-3xl", colors.shine)} />
-                <div className="relative z-10 flex items-center justify-between mb-4 border-b border-zinc-800/50 pb-3">
-                  <div className="flex items-center gap-2">
-                    <span className={cn("w-2 h-2 rounded-full", colors.solid)} />
-                    <span className="text-sm font-bold text-white tracking-wide truncate max-w-30" title={b.name}>
-                      {b.name}
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-zinc-500 font-medium">
-                    {isConfigured ? "Active" : "Legacy"}
-                  </span>
-                </div>
-                
-                <div className="relative z-10 space-y-4">
-                  <div className="flex justify-between items-baseline">
-                    <span className="text-xs text-zinc-400">Total Spend</span>
-                    <span className="text-base font-semibold text-zinc-200">
-                      ₹{formatINR(b.total)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-baseline">
-                    <span className="text-xs text-zinc-400">Deposits Received</span>
-                    <span className="text-base font-semibold text-green-500">
-                      ₹{formatINR(b.deposits)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-baseline border-t border-zinc-800/30 pt-3">
-                    <span className="text-xs font-semibold text-zinc-300">Outstanding</span>
-                    <span className={cn("text-lg font-bold", colors.text)}>
-                      ₹{formatINR(b.outstanding)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Recent Transactions List */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-white tracking-tight">Recent Transactions</h3>
-            <span className="text-xs text-zinc-500">{transactions.length} items this cycle</span>
-          </div>
-
-          {transactions.length === 0 ? (
-            <div className="bg-[#111113] border border-zinc-800 border-dashed rounded-2xl p-8 text-center text-zinc-500 text-sm">
-              No transactions recorded in the current statement cycle yet.
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {transactions.slice(0, 10).map((tx) => {
-                const outstandingAmt = Math.max(0, tx.amount - tx.deposit);
-                const badgeColors = getBucketColor(tx.owner);
-                return (
-                  <div
-                    key={tx.id}
-                    className={cn(
-                      "relative isolate overflow-hidden rounded-xl border p-4 flex items-center justify-between gap-4 transition-all",
-                      badgeColors.surface,
-                      badgeColors.cardBorder,
-                      badgeColors.hoverBorder
-                    )}
-                  >
-                    <div className={cn("pointer-events-none absolute -right-16 -top-16 h-32 w-52 -rotate-[25deg] blur-3xl", badgeColors.shine)} />
-                    <div className="relative z-10 flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-semibold text-sm text-zinc-100 truncate">
-                          {tx.transactionName}
-                        </span>
-                      </div>
-                      <p className="text-xs text-zinc-500">
-                        {tx.transactionDate.toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                        })}
-                      </p>
-                    </div>
-
-                    <div className="relative z-10 flex items-center gap-4">
-                      {/* Financial info */}
-                      <div className="text-right">
-                        <p className="text-sm font-semibold text-zinc-200">
-                          ₹{formatINR(tx.amount)}
-                        </p>
-                        {tx.deposit > 0 && (
-                          <p className="text-[10px] text-zinc-500">
-                            Collected: ₹{formatINR(tx.deposit)} | Out: ₹{formatINR(outstandingAmt)}
-                          </p>
-                        )}
-                      </div>
-
-                      {/* Actions */}
-                      <div className="flex items-center gap-1.5 border-l border-zinc-800 pl-3">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => handleEditClick(tx)}
-                          disabled={isCycleClosed}
-                          className="h-8 w-8 hover:bg-zinc-800 text-zinc-400 hover:text-white"
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => handleDeleteClick(tx.id!)}
-                          disabled={isCycleClosed}
-                          className="h-8 w-8 hover:bg-red-500/10 text-zinc-400 hover:text-red-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+          {latest.length ? <TransactionList transactions={latest} /> : (
+            <div className="space-y-4 pt-2">
+              <Empty>Add a purchase to see how much is really yours.</Empty>
+              <Link href="/add" className={primaryButton}><Plus className="size-5" strokeWidth={2.5} /> Add your first purchase</Link>
             </div>
           )}
-        </div>
+        </Card>
 
+        {bills.filter((bill) => bill.spent > 0).length > 1 && (
+          <Card className={toPay ? "lg:order-5 lg:col-span-2 lg:p-7" : "lg:order-3 lg:p-7"}>
+            <h2 className="display mb-5 text-[21px] lg:text-2xl">Recent bills</h2>
+            <BillBars bills={bills} />
+          </Card>
+        )}
       </div>
+    </>
+  );
+}
 
-      {/* Desktop Quick Add Panel (Right Sidebar on Desktop screens) */}
-      <div className="hidden lg:block w-80 shrink-0">
-        <div className="bg-[#111113] border border-zinc-800 rounded-2xl p-6 sticky top-8">
-          <h3 className="text-base font-bold text-white tracking-tight mb-4">Quick Add</h3>
-          
-          <form onSubmit={handleQuickAddSubmit} className="space-y-4">
-            {/* Transaction Name */}
-            <div className="space-y-1">
-              <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                Transaction Name
-              </label>
-              <Input
-                value={quickName}
-                onChange={(e) => setQuickName(e.target.value)}
-                placeholder="e.g., Electricity"
-                required
-                className="bg-zinc-900 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 rounded-lg h-9 text-xs"
-              />
-            </div>
-
-            {/* Amount & Deposit */}
-            <AmountInputGroup className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Amount (₹)
-                </label>
-                <AmountInput
-                  value={quickAmount}
-                  onValueChange={(next) => {
-                    setQuickAmount(next);
-                    setQuickAmountError("");
-                  }}
-                  onBlur={() => {
-                    if (!quickAmount.trim()) return;
-                    try {
-                      setQuickAmount(evaluateAmountExpression(quickAmount).toFixed(2));
-                      setQuickAmountError("");
-                    } catch (error) {
-                      setQuickAmountError((error as { message?: string }).message || "Invalid amount expression.");
-                    }
-                  }}
-                  placeholder="100+50*2"
-                  required
-                  className="bg-zinc-900 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 rounded-lg h-9 text-xs"
-                />
-                {quickAmountError && (
-                  <p className="text-[10px] text-red-400">{quickAmountError}</p>
-                )}
-              </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Deposit (₹)
-                </label>
-                <AmountInput
-                  value={quickDeposit}
-                  onValueChange={(next) => {
-                    setQuickDeposit(next);
-                    setQuickDepositError("");
-                  }}
-                  onBlur={() => {
-                    try {
-                      setQuickDeposit(quickDeposit.trim() ? evaluateAmountExpression(quickDeposit).toFixed(2) : "");
-                      setQuickDepositError("");
-                    } catch (error) {
-                      setQuickDepositError((error as Error).message || "Invalid deposit expression.");
-                    }
-                  }}
-                  placeholder="100+50*2"
-                  className="bg-zinc-900 border-zinc-800 text-zinc-100 placeholder:text-zinc-600 rounded-lg h-9 text-xs"
-                />
-                {quickDepositError && <p className="text-[10px] text-red-400">{quickDepositError}</p>}
-              </div>
-            </AmountInputGroup>
-
-            {/* Owner Toggle */}
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                Allocate to Bucket
-              </label>
-              <div className="flex flex-wrap gap-1 bg-zinc-900 p-1 rounded-lg border border-zinc-800">
-                {buckets.map((b) => {
-                  const isSelected = quickOwner === b;
-                  const bucketTheme = getBucketColor(b);
-                  return (
-                    <button
-                      key={b}
-                      type="button"
-                      onClick={() => setQuickOwner(b)}
-                      className={cn(
-                        "flex-1 min-w-[70px] py-1.5 px-2.5 text-[10px] font-bold rounded transition-all cursor-pointer text-center truncate",
-                        isSelected
-                          ? `${bucketTheme.solid} text-black font-extrabold shadow-sm`
-                          : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40"
-                      )}
-                      title={b}
-                    >
-                      {b}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Live preview line */}
-            {quickAmount && (
-              <div className="pt-2 flex justify-between text-[11px] border-t border-zinc-800/50">
-                <span className="text-zinc-500">Outstanding preview:</span>
-                <span className="font-semibold text-blue-400">
-                  ₹{(() => {
-                    try {
-                      return formatINR(Math.max(0, evaluateAmountExpression(quickAmount) - evaluateAmountExpression(quickDeposit)));
-                    } catch {
-                      return "0.00";
-                    }
-                  })()}
-                </span>
-              </div>
-            )}
-
-            {/* Submit Button */}
-            <Button
-              type="submit"
-              disabled={quickLoading || isCycleClosed}
-              className="w-full bg-zinc-100 hover:bg-zinc-200 text-black font-semibold rounded-lg h-9 text-xs transition duration-150 cursor-pointer"
-            >
-              {quickLoading ? "Saving..." : "Add Transaction"}
-            </Button>
-          </form>
-        </div>
+export default function HomePage() {
+  return (
+    <>
+      <div className="flex items-center gap-2.5 lg:hidden">
+        <BrandMark className="size-9" />
+        <CardSwitcher className="ml-auto" />
+        <Link href="/settings" aria-label="Settings" className={roundButton}><Settings className="size-[22px]" /></Link>
       </div>
-
-    </div>
+      <BillsGate><Home /></BillsGate>
+    </>
   );
 }

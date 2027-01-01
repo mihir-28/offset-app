@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, ExternalLink, Globe, Mail, MapPin } from "lucide-react";
+import { ChevronRight, ExternalLink, Globe, Mail, MapPin } from "lucide-react";
 import { siteConfig } from "../../../lib/siteConfig";
 import { version } from "../../../../package.json";
+import { BackTitle } from "../../../components/offset-ui";
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -36,38 +37,35 @@ const socialItems = [
 
 export default function AboutSettingsPage() {
   return (
-    <div className="w-full max-w-md space-y-4">
-      <div className="space-y-4 border-b border-zinc-800 pb-4">
-        <Link href="/settings" className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-400 hover:text-white">
-          <ArrowLeft className="h-4 w-4" /> Settings
-        </Link>
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">About</h2>
-          <p className="mt-1 text-xs text-zinc-500">App and developer details.</p>
-        </div>
-      </div>
+    <div className="w-full max-w-xl space-y-4">
+      <BackTitle href="/settings" title="About" note="The app and who makes it." />
 
-      <section className="overflow-hidden rounded-2xl border border-zinc-800 bg-[#111113]">
-        <div className="border-b border-zinc-800/70 px-4 py-4">
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-blue-400">About</p>
-          <h3 className="mt-1 text-2xl font-extrabold tracking-tight text-white">{siteConfig.name}</h3>
-          <p className="mt-1 text-xs text-zinc-500">Version {version}</p>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-zinc-400">{siteConfig.description}</p>
+      <section className="overflow-hidden rounded-[28px] bg-card">
+        <div className="border-b border-line/60 px-4 py-4">
+          <h3 className="mt-1 text-2xl font-extrabold tracking-tight text-cream">{siteConfig.name}</h3>
+          <p className="mt-1 text-[15px] text-zinc-500">Version {version}</p>
+          <p className="mt-3 max-w-xl text-base leading-6 text-zinc-400">{siteConfig.description}</p>
         </div>
 
         <a
           href={`mailto:${siteConfig.email}`}
-          className="flex min-h-13 items-center gap-3 border-b border-zinc-800/70 px-4 py-3 text-sm font-semibold text-zinc-200 hover:bg-zinc-900/80"
+          className="flex min-h-13 items-center gap-3 border-b border-line/60 px-4 py-3 text-base font-semibold text-zinc-200 hover:bg-zinc-900/80"
         >
-          <Mail className="h-4 w-4 shrink-0 text-blue-400" />
+          <Mail className="h-4 w-4 shrink-0 text-brand" />
           <span className="min-w-0 flex-1 truncate">{siteConfig.email}</span>
           <ChevronRight className="h-4 w-4 text-zinc-600" />
         </a>
 
-        <div className="flex min-h-13 items-center gap-3 border-b border-zinc-800/70 px-4 py-3 text-sm font-semibold text-zinc-200">
-          <MapPin className="h-4 w-4 shrink-0 text-blue-400" />
+        <div className="flex min-h-13 items-center gap-3 border-b border-line/60 px-4 py-3 text-base font-semibold text-zinc-200">
+          <MapPin className="h-4 w-4 shrink-0 text-brand" />
           <span className="min-w-0 flex-1 truncate">{siteConfig.location}</span>
         </div>
+
+        {[["Privacy", "/privacy"], ["Terms", "/terms"]].map(([label, href]) => (
+          <Link key={href} href={href} className="flex min-h-14 items-center border-b border-line/60 px-5 text-base font-semibold">
+            <span className="flex-1">{label}</span><ChevronRight className="h-4 w-4 text-zinc-500" />
+          </Link>
+        ))}
 
         <div>
           {socialItems.map((item) => {
@@ -78,9 +76,9 @@ export default function AboutSettingsPage() {
                 href={item.href}
                 target="_blank"
                 rel="noreferrer"
-                className="flex min-h-13 items-center gap-3 border-b border-zinc-800/70 px-4 py-3 text-sm font-semibold text-zinc-200 last:border-b-0 hover:bg-zinc-900/80"
+                className="flex min-h-13 items-center gap-3 border-b border-line/60 px-4 py-3 text-base font-semibold text-zinc-200 last:border-b-0 hover:bg-zinc-900/80"
               >
-                <Icon className="h-4 w-4 shrink-0 text-blue-400" />
+                <Icon className="h-4 w-4 shrink-0 text-brand" />
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 <ExternalLink className="h-3.5 w-3.5 text-zinc-600" />
               </a>

@@ -88,17 +88,14 @@ export default function InstallToast() {
       if (toastRef.current) return;
 
       toastRef.current = toast.custom((t) => (
-        <div className="mx-auto w-[calc(100vw-2rem)] max-w-sm glass-panel border border-white/10 shadow-2xl p-4 flex gap-3 text-left relative overflow-hidden bg-[#111113]/95 backdrop-blur-md">
-          {/* Glow accent */}
-          <div className="absolute top-0 right-0 w-24 h-24 rounded-full bg-[#60A5FA]/10 blur-xl pointer-events-none"></div>
-          
-          <BrandMark className="h-11 w-11 rounded-xl shrink-0" />
+        <div className="mx-auto w-[calc(100vw-2rem)] max-w-sm flex gap-4 rounded-[28px] bg-raised p-5 text-left text-cream">
+          <BrandMark className="size-11 shrink-0" />
           <div className="flex-1 min-w-0">
-            <h4 className="text-sm font-bold text-white font-sans">
+            <h4 className="text-[17px] font-bold">
               Add to Home Screen
             </h4>
-            <p className="text-xs text-zinc-400 font-body mt-1 leading-relaxed">
-              Tap the <span className="inline-flex items-center justify-center p-1 bg-white/10 rounded-md text-blue-400 mx-0.5"><Share2 className="w-3 h-3" /></span> share button in Safari, then select <strong>Add to Home Screen</strong>.
+            <p className="mt-1 text-[15px] leading-relaxed text-soft">
+              Tap the <span className="inline-flex items-center justify-center p-1 bg-white/10 rounded-md text-brand mx-0.5"><Share2 className="w-3 h-3" /></span> share button in Safari, then select <strong>Add to Home Screen</strong>.
             </p>
             <div className="flex gap-2.5 mt-3 justify-end">
               <button
@@ -107,9 +104,9 @@ export default function InstallToast() {
                   toast.dismiss(t);
                   toastRef.current = null;
                 }}
-                className="px-3 py-1.5 text-[11px] font-semibold text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                className="h-12 px-4 text-[15px] font-semibold text-soft"
               >
-                Maybe Later
+                Not now
               </button>
               <button
                 onClick={() => {
@@ -117,7 +114,7 @@ export default function InstallToast() {
                   toast.dismiss(t);
                   toastRef.current = null;
                 }}
-                className="px-3.5 py-1.5 bg-blue-500 hover:bg-blue-600 text-black rounded-lg text-[11px] font-bold transition-all shadow-md active:scale-95 cursor-pointer"
+                className="flex h-12 items-center gap-2 rounded-full bg-brand px-5 text-[15px] font-bold text-ink"
               >
                 Got It
               </button>
@@ -138,17 +135,14 @@ export default function InstallToast() {
       if (toastRef.current) return;
 
       toastRef.current = toast.custom((t) => (
-        <div className="mx-auto w-[calc(100vw-2rem)] max-w-sm glass-panel border border-white/10 shadow-2xl p-4 flex gap-3 text-left relative overflow-hidden bg-[#111113]/95 backdrop-blur-md">
-          {/* Glow accent */}
-          <div className="absolute top-0 right-0 w-24 h-24 rounded-full bg-[#60A5FA]/10 blur-xl pointer-events-none"></div>
-          
-          <BrandMark className="h-11 w-11 rounded-xl shrink-0" />
+        <div className="mx-auto w-[calc(100vw-2rem)] max-w-sm flex gap-4 rounded-[28px] bg-raised p-5 text-left text-cream">
+          <BrandMark className="size-11 shrink-0" />
           <div className="flex-1 min-w-0">
-            <h4 className="text-sm font-bold text-white font-sans">
+            <h4 className="text-[17px] font-bold">
               Install Offset
             </h4>
-            <p className="text-xs text-zinc-400 font-body mt-1 leading-relaxed">
-              Install our app for quick access, offline transaction tracking, and a native experience.
+            <p className="mt-1 text-[15px] leading-relaxed text-soft">
+              Add it to your home screen for quick access and offline use.
             </p>
             <div className="flex gap-2.5 mt-3 justify-end">
               <button
@@ -157,9 +151,9 @@ export default function InstallToast() {
                   toast.dismiss(t);
                   toastRef.current = null;
                 }}
-                className="px-3 py-1.5 text-[11px] font-semibold text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                className="h-12 px-4 text-[15px] font-semibold text-soft"
               >
-                Maybe Later
+                Not now
               </button>
               <button
                 onClick={async () => {
@@ -167,7 +161,7 @@ export default function InstallToast() {
                   if (!activePrompt) {
                     console.error("No active install prompt event found");
                     toast.custom(() => (
-                      <div className="mx-auto w-[calc(100vw-2rem)] max-w-sm rounded-3xl border border-white/10 bg-[#111113]/95 p-4 text-left shadow-2xl backdrop-blur-md">
+                      <div className="mx-auto w-[calc(100vw-2rem)] max-w-sm rounded-[28px] bg-raised p-5 text-left text-cream">
                         <p className="font-sans text-sm font-bold text-white">Install prompt unavailable</p>
                         <p className="mt-1 font-body text-xs leading-relaxed text-zinc-400">Try reloading the page.</p>
                       </div>
@@ -190,7 +184,7 @@ export default function InstallToast() {
                   toast.dismiss(t);
                   toastRef.current = null;
                 }}
-                className="px-4 py-1.5 bg-white hover:bg-slate-100 text-slate-900 rounded-lg text-[11px] font-bold transition-all shadow-md active:scale-95 flex items-center gap-1 cursor-pointer"
+                className="flex h-12 items-center gap-2 rounded-full bg-brand px-5 text-[15px] font-bold text-ink"
               >
                 <Download className="w-3 h-3" />
                 <span>Install</span>

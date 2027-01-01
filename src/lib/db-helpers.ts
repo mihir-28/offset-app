@@ -474,7 +474,7 @@ export async function addTransaction(
     if (cycleSnap.exists()) {
       const cycle = await decryptStatementCycleDoc(cycleSnap.data(), cycleSnap.id);
       if (cycle.status === "CLOSED") {
-        throw new Error("Cannot add transactions to a closed statement cycle.");
+        throw new Error("This bill is locked. Reopen it to make changes.");
       }
     }
   } catch (error) {
@@ -539,7 +539,7 @@ export async function updateTransaction(
     if (oldCycleSnap.exists()) {
       const oldCycle = await decryptStatementCycleDoc(oldCycleSnap.data(), oldCycleSnap.id);
       if (oldCycle.status === "CLOSED") {
-        throw new Error("Cannot modify transactions in a closed statement cycle.");
+        throw new Error("This bill is locked. Reopen it to make changes.");
       }
     }
   } catch (error) {
@@ -560,7 +560,7 @@ export async function updateTransaction(
       if (newCycleSnap.exists()) {
         const newCycle = await decryptStatementCycleDoc(newCycleSnap.data(), newCycleSnap.id);
         if (newCycle.status === "CLOSED") {
-          throw new Error("Cannot move transactions to a closed statement cycle.");
+          throw new Error("This bill is locked. Reopen it to make changes.");
         }
       }
     } catch (error) {
@@ -613,7 +613,7 @@ export async function deleteTransaction(transactionId: string): Promise<void> {
     if (cycleSnap.exists()) {
       const cycle = await decryptStatementCycleDoc(cycleSnap.data(), cycleSnap.id);
       if (cycle.status === "CLOSED") {
-        throw new Error("Cannot delete transactions in a closed statement cycle.");
+        throw new Error("This bill is locked. Reopen it to make changes.");
       }
     }
   } catch (error) {

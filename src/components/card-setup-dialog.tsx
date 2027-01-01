@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard } from "lucide-react";
-import { useAuth } from "../context/auth-context";
-import { Button } from "./ui/button";
-import { Input } from "./ui/input";
 import { toast } from "sonner";
+import { useAuth } from "../context/auth-context";
+import { BrandMark } from "./brand-mark";
 import { CycleDaySelect } from "./cycle-day-select";
+import { cn } from "../lib/utils";
+import { primaryButton } from "./offset-ui";
 
+/** First run: nothing works without a card, so this fills the screen until there is one. */
 export function CardSetupDialog() {
   const { completeCardSetup, profile } = useAuth();
   const [name, setName] = useState("");
@@ -22,19 +23,24 @@ export function CardSetupDialog() {
       await completeCardSetup(name, cycleDay);
     } catch (error) {
       console.error("Card setup failed:", error);
-      toast.error("Could not set up your card. Please try again.");
+      toast.error("Could not set up your card. Try again.");
     } finally {
       setSaving(false);
     }
   };
 
-  return <div className="fixed inset-0 z-100 flex items-center justify-center bg-black/70 p-6 backdrop-blur-sm">
-    <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-zinc-800 bg-[#111113] p-6 shadow-2xl space-y-5">
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400"><CreditCard className="h-5 w-5" /></div>
-      <div><h2 className="text-xl font-bold text-white">Name your first card</h2><p className="mt-1 text-xs leading-relaxed text-zinc-400">{profile ? "We’ll attach transactions you’ve already tracked to this card." : "Add a card before recording transactions."}</p></div>
-      <div className="space-y-1.5"><label className="text-xs font-semibold text-zinc-300">Card name</label><Input autoFocus required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. HDFC Regalia" className="h-11 rounded-xl border-zinc-800 bg-zinc-900 text-zinc-100" /></div>
-      <CycleDaySelect id="first-card-cycle-day" value={cycleDay} onChange={setCycleDay} />
-      <Button type="submit" disabled={saving || !name.trim()} className="h-11 w-full rounded-xl bg-blue-500 font-semibold text-black hover:bg-blue-600">{saving ? "Setting up..." : "Continue"}</Button>
-    </form>
-  </div>;
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="card-setup-title" className="fixed inset-0 z-50 overflow-y-auto bg-ink">
+      <form onSubmit={submit} className="mx-auto flex min-h-full w-full max-w-lg flex-col px-6 pt-[12vh] pb-10">
+        <BrandMark className="w-20" />
+        <h2 id="card-setup-title" className="display mt-8 text-[38px]">Add your first card</h2>
+        <p className="mt-3 text-[17px] text-soft">Offset uses it to match your purchases to the right bill.</p>
+        <div className="mt-8 space-y-5">
+          <input autoFocus required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} aria-label="Card name" placeholder="Card name, like HDFC Regalia" className="h-16 w-full rounded-full bg-raised px-6 text-lg outline-none placeholder:text-soft focus:ring-2 focus:ring-brand" />
+          <CycleDaySelect id="first-card-cycle-day" value={cycleDay} onChange={setCycleDay} />
+        </div>
+        <button type="submit" disabled={saving || !name.trim()} className={cn(primaryButton, "mt-auto h-16 bg-brand")}>{saving ? "Setting up..." : "Continue"}</button>
+      </form>
+    </div>
+  );
 }

@@ -42,14 +42,14 @@ export function ConfirmHost() {
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) finish(false); }}>
-      <DialogContent showCloseButton={false} className="max-w-md gap-5 rounded-2xl border border-zinc-800 bg-[#111113] p-6 text-zinc-100 shadow-2xl">
+      <DialogContent showCloseButton={false} className="max-w-xl gap-5 rounded-[28px] border-0 bg-card p-6 text-zinc-100 shadow-2xl">
         <DialogHeader>
-          <DialogTitle className="text-lg font-bold text-white">{request?.title}</DialogTitle>
-          <DialogDescription className="text-xs leading-relaxed text-zinc-400">{request?.description}</DialogDescription>
+          <DialogTitle className="text-lg font-bold text-cream">{request?.title}</DialogTitle>
+          <DialogDescription className="text-[15px] leading-relaxed text-zinc-400">{request?.description}</DialogDescription>
         </DialogHeader>
-        <DialogFooter className="-mx-6 -mb-6 border-zinc-800 bg-zinc-900/50 p-4">
-          <Button variant="outline" onClick={() => finish(false)} className="h-10 border-zinc-700 bg-transparent text-zinc-200 hover:bg-zinc-800">Cancel</Button>
-          <Button onClick={() => finish(true)} className={request?.destructive ? "h-10 bg-red-500 text-white hover:bg-red-600" : "h-10 bg-blue-500 text-black hover:bg-blue-600"}>{request?.confirmLabel}</Button>
+        <DialogFooter className="-mx-6 -mb-6 border-0 bg-transparent p-5 pt-1">
+          <Button variant="outline" onClick={() => finish(false)} className="flex-1 rounded-full text-base font-bold h-14 border-0 bg-raised text-zinc-200 hover:bg-zinc-800">Cancel</Button>
+          <Button onClick={() => finish(true)} className={request?.destructive ? "flex-1 rounded-full text-base font-bold h-14 bg-bad text-cream hover:bg-bad" : "flex-1 rounded-full text-base font-bold h-14 bg-brand text-black hover:bg-brand/90"}>{request?.confirmLabel}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

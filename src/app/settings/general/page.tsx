@@ -1,20 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import React, { useState } from "react";
-import { ArrowLeft, Calendar, Plus, RefreshCw, Settings, Trash2 } from "lucide-react";
+import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useAuth } from "../../../context/auth-context";
-import { Button } from "../../../components/ui/button";
-import { Input } from "../../../components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../../../components/ui/select";
 import { changeCycleStartDay, DEFAULT_BUCKETS, updateCard } from "../../../lib/db-helpers";
-import { cn } from "../../../lib/utils";
+import { BackTitle, Card } from "../../../components/offset-ui";
 import { toast } from "sonner";
 import { confirmAction } from "../../../components/confirm-dialog";
 import { getBucketColor } from "../../../lib/bucket-colors";
@@ -33,11 +23,6 @@ export default function GeneralSettingsPage() {
     if (day === 2 || day === 22) return `${day}nd`;
     if (day === 3 || day === 23) return `${day}rd`;
     return `${day}th`;
-  };
-
-  const getBoundaryText = (day: number) => {
-    if (day === 1) return "1st of the month -> Last day of the month";
-    return `${formatOrdinal(day)} of the month -> ${formatOrdinal(day - 1)} of the following month`;
   };
 
   const handleAddBucket = async (e: React.FormEvent) => {
@@ -71,7 +56,7 @@ export default function GeneralSettingsPage() {
     if (
       await confirmAction({
         title: `Delete "${bucketToDelete}"?`,
-        description: "Existing transactions keep this label, but you cannot pick it for new ones.",
+        description: "Existing purchases keep this label, but you cannot pick it for new ones.",
         confirmLabel: "Delete",
         destructive: true,
       })
@@ -93,9 +78,9 @@ export default function GeneralSettingsPage() {
 
     if (
       await confirmAction({
-        title: `Start cycles on the ${formatOrdinal(day)}?`,
-        description: "All statements for this card, past and current, are rebuilt with the new dates. Locked and paid marks are kept.",
-        confirmLabel: "Rebuild statements",
+        title: `Start bills on the ${formatOrdinal(day)}?`,
+        description: "All bills for this card, past and current, are rebuilt with the new dates. Locked and paid marks are kept.",
+        confirmLabel: "Rebuild bills",
       })
     ) {
       setSavingCycleDay(true);
@@ -103,11 +88,11 @@ export default function GeneralSettingsPage() {
         if (activeCard) {
           await changeCycleStartDay({ ...activeCard, buckets }, day);
           await refreshCards();
-          toast.success("Statements rebuilt");
+          toast.success("Bills rebuilt");
         }
       } catch (err) {
         console.error("Failed to update cycle start day:", err);
-        toast.error("Failed to update billing cycle start day.");
+        toast.error("Could not change the billing day. Try again.");
       } finally {
         setSavingCycleDay(false);
       }
@@ -125,124 +110,54 @@ export default function GeneralSettingsPage() {
     }
   };
 
+  const select = "h-14 w-full rounded-full border-0 bg-raised px-5 text-[17px] font-semibold text-cream";
+
   return (
-    <div className="w-full max-w-md space-y-4">
-      <div className="space-y-4 border-b border-zinc-800 pb-4">
-        <Link href="/settings" className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-400 hover:text-white">
-          <ArrowLeft className="h-4 w-4" /> Settings
-        </Link>
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">General</h2>
-          <p className="mt-1 text-xs text-zinc-500">Buckets and billing-cycle preferences for {activeCard?.name || "this card"}.</p>
-        </div>
-      </div>
+    <div className="mx-auto w-full max-w-xl space-y-6">
+      <BackTitle href="/settings" title="Buckets and billing" note={`For ${activeCard?.name || "this card"}`} />
 
-      <section className="space-y-4">
-        <div className="flex items-center gap-2">
-          <Settings className="h-4 w-4 text-blue-400" />
-          <h3 className="text-sm font-bold text-white">Buckets</h3>
-        </div>
-
-        <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-[#111113]">
-          {buckets.map((bucket) => {
-            const colors = getBucketColor(bucket);
-            return (
-              <div key={bucket} className="flex items-center justify-between border-b border-zinc-800/70 px-4 py-3 last:border-b-0">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", colors.solid)} />
-                  <span className="truncate text-sm font-semibold text-zinc-200">{bucket}</span>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => handleDeleteBucket(bucket)}
-                  disabled={buckets.length <= 1 || savingBuckets}
-                  className="h-8 w-8 text-zinc-400 hover:bg-red-500/10 hover:text-red-400 disabled:opacity-35"
-                  title={buckets.length <= 1 ? "Must have at least one bucket" : "Delete bucket"}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            );
-          })}
-        </div>
-
-        <form onSubmit={handleAddBucket} className="flex items-center gap-2">
-          <Input
-            type="text"
-            placeholder="New bucket name"
-            value={newBucketName}
-            onChange={(e) => setNewBucketName(e.target.value)}
-            required
-            className="h-11 min-w-0 flex-1 rounded-xl border-zinc-800 bg-zinc-900 px-4 text-sm text-zinc-100 placeholder:text-zinc-500"
-          />
-          <Button
-            type="submit"
-            disabled={!newBucketName.trim() || savingBuckets}
-            aria-label="Add bucket"
-            title="Add bucket"
-            className="h-11 w-11 shrink-0 rounded-xl bg-blue-500 p-0 text-black hover:bg-blue-600"
-          >
-            <Plus className={savingBuckets ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
-          </Button>
+      <Card>
+        <h2 className="display text-[21px]">Buckets</h2>
+        <p className="mt-2 text-base text-soft">Who your purchases are for.</p>
+        <ul className="my-3">
+          {buckets.map((bucket) => (
+            <li key={bucket} className="flex h-14 items-center gap-3">
+              <span className="size-3 shrink-0 rounded-full" style={{ background: getBucketColor(bucket) }} />
+              <span className="min-w-0 flex-1 truncate text-[17px] font-semibold">{bucket}</span>
+              {buckets.length > 1 && <button onClick={() => void handleDeleteBucket(bucket)} disabled={savingBuckets} aria-label={`Delete ${bucket}`} className="-mr-2 grid size-12 place-items-center rounded-full text-soft transition hover:text-bad disabled:opacity-40"><Trash2 className="size-5" /></button>}
+            </li>
+          ))}
+        </ul>
+        <form onSubmit={handleAddBucket} className="flex gap-2.5">
+          <input value={newBucketName} onChange={(event) => setNewBucketName(event.target.value)} maxLength={30} aria-label="New bucket name" placeholder="New bucket" className="h-14 min-w-0 flex-1 rounded-full bg-raised px-5 text-[17px] outline-none placeholder:text-soft focus:ring-2 focus:ring-brand" />
+          <button type="submit" disabled={!newBucketName.trim() || savingBuckets} aria-label="Add bucket" className="grid size-14 shrink-0 place-items-center rounded-full bg-brand text-ink transition active:scale-95 disabled:bg-raised disabled:text-soft"><Plus className="size-6" strokeWidth={2.5} /></button>
         </form>
-      </section>
+      </Card>
 
-      <section className="space-y-4">
-        <div className="flex items-center gap-2">
-          <Calendar className="h-4 w-4 text-blue-400" />
-          <h3 className="text-sm font-bold text-white">Billing Cycle</h3>
-        </div>
-
-        <div className="rounded-2xl border border-zinc-800 bg-[#111113] p-4">
-          {savingCycleDay ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-8 text-zinc-400">
-              <RefreshCw className="h-6 w-6 animate-spin text-blue-400" />
-              <p className="text-center text-xs leading-normal">Rebuilding statements...</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                Cycle Start Day
-              </label>
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <Select
-                  value={String(cycleStartDay)}
-                  onValueChange={(val) => handleCycleStartDayChange(Number(val))}
-                >
-                  <SelectTrigger className="h-10 w-full rounded-xl border-zinc-800 bg-zinc-900 px-3 text-left text-zinc-200 focus:outline-none focus:border-blue-500/30 sm:w-40">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-60 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 p-1 text-zinc-200 shadow-2xl">
-                    {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
-                      <SelectItem key={d} value={String(d)}>
-                        {formatOrdinal(d)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <div className="flex flex-1 items-center rounded-xl border border-zinc-850 bg-zinc-900/60 px-4 py-2.5 text-xs text-zinc-300">
-                  <span>Active Boundary: <strong>{getBoundaryText(cycleStartDay)}</strong></span>
-                </div>
-              </div>
-              <label htmlFor="due-days" className="block pt-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                Payment due
-              </label>
-              <select
-                id="due-days"
-                value={activeCard?.dueDays || ""}
-                onChange={(event) => void handleDueDaysChange(event.target.value)}
-                className="h-10 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm text-zinc-200"
-              >
-                <option value="">Not set</option>
-                {Array.from({ length: 50 }, (_, index) => index + 1).map((days) => (
-                  <option key={days} value={days}>{days} {days === 1 ? "day" : "days"} after statement closes</option>
-                ))}
+      <Card className="space-y-5">
+        <h2 className="display text-[21px]">Billing</h2>
+        {savingCycleDay ? (
+          <p role="status" className="flex items-center justify-center gap-3 py-10 text-base text-soft"><RefreshCw className="size-5 animate-spin text-brand" /> Rebuilding your bills...</p>
+        ) : (
+          <>
+            <label className="block text-base text-soft">
+              Each bill starts on the
+              <select value={cycleStartDay} onChange={(event) => void handleCycleStartDayChange(Number(event.target.value))} className={`${select} mt-2`}>
+                {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => <option key={day} value={day}>{formatOrdinal(day)}</option>)}
               </select>
-            </div>
-          )}
-        </div>
-      </section>
+              <span className="mt-2 block text-sm">{cycleStartDay === 1 ? "Runs to the last day of the month." : `Runs to the ${formatOrdinal(cycleStartDay - 1)} of the next month.`}</span>
+            </label>
+            <label className="block text-base text-soft">
+              Payment is due
+              <select value={activeCard?.dueDays || ""} onChange={(event) => void handleDueDaysChange(event.target.value)} className={`${select} mt-2`}>
+                <option value="">Not set</option>
+                {Array.from({ length: 50 }, (_, index) => index + 1).map((days) => <option key={days} value={days}>{days} {days === 1 ? "day" : "days"} after the bill closes</option>)}
+              </select>
+              <span className="mt-2 block text-sm">Used for due dates and reminders.</span>
+            </label>
+          </>
+        )}
+      </Card>
     </div>
   );
 }

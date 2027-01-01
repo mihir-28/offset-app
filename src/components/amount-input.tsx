@@ -1,64 +1,23 @@
 "use client";
 
 import * as React from "react";
-import { Input } from "./ui/input";
 import { cn } from "../lib/utils";
 
-const OPERATORS = ["+", "-", "*", "/"] as const;
-const AmountOperationsContext = React.createContext<React.RefObject<((operator: string) => void) | null> | null>(null);
-
-function OperationsRow({ insert }: { insert: (operator: string) => void }) {
-  return (
-    <div className="col-span-full flex w-full gap-2" role="group" aria-label="Amount and deposit operations">
-      {OPERATORS.map((operator) => (
-        <button
-          key={operator}
-          type="button"
-          aria-label={`Insert ${operator}`}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => insert(operator)}
-          className={cn(
-            "h-11 flex-1 rounded-lg border border-zinc-800 bg-zinc-900 text-xl font-semibold",
-            "text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 active:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-blue-400"
-          )}
-        >
-          {operator === "*" ? "×" : operator === "/" ? "÷" : operator === "-" ? "−" : operator}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function AmountInputGroup({ children, className }: { children: React.ReactNode; className?: string }) {
-  const activeInsert = React.useRef<((operator: string) => void) | null>(null);
-  return (
-    <AmountOperationsContext.Provider value={activeInsert}>
-      <div className={className}>
-        {children}
-        <OperationsRow insert={(operator) => activeInsert.current?.(operator)} />
-      </div>
-    </AmountOperationsContext.Provider>
-  );
-}
+const OPERATORS = [["+", "+"], ["-", "−"], ["*", "×"], ["/", "÷"]] as const;
 
 /**
- * Amount field that accepts math expressions ("100+50*2").
+ * Amount field that accepts sums ("100+50*2").
  *
- * Mobile keypads set by inputMode="decimal" only offer digits and ".", so the
- * operator row supplies the rest. Buttons insert at the caret and never take
- * focus, which keeps the keypad open mid-expression.
+ * Mobile keypads set by inputMode="decimal" only offer digits and ".", so a row of
+ * operators appears while the field is focused. The buttons insert at the caret and
+ * never take focus, which keeps the keypad open mid-sum.
  */
-export function AmountInput({
-  value,
-  onValueChange,
-  className,
-  ...props
-}: Omit<React.ComponentProps<typeof Input>, "value" | "onChange" | "type" | "inputMode"> & {
+export function AmountInput({ value, onValueChange, className, symbolClassName, ...props }: Omit<React.ComponentProps<"input">, "value" | "onChange"> & {
   value: string;
   onValueChange: (value: string) => void;
+  symbolClassName?: string;
 }) {
   const inputRef = React.useRef<HTMLInputElement>(null);
-  const operationsRef = React.useContext(AmountOperationsContext);
 
   const insert = (operator: string) => {
     const input = inputRef.current;
@@ -69,26 +28,32 @@ export function AmountInput({
     // Restore the caret after React re-renders with the new value.
     requestAnimationFrame(() => {
       input.focus();
-      input.setSelectionRange(start + operator.length, start + operator.length);
+      input.setSelectionRange(start + 1, start + 1);
     });
   };
 
   return (
-    <div className="space-y-1.5">
-      <Input
+    <div className="group/amount">
+      <div className="flex items-center justify-center">
+      <span aria-hidden="true" className={cn("shrink-0", value ? "text-soft" : "text-zinc-500", symbolClassName)}>₹</span>
+      <input
         ref={inputRef}
         type="text"
         inputMode="decimal"
+        autoComplete="off"
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
-        className={className}
+        className={cn("w-full min-w-0 bg-transparent text-cream outline-none placeholder:text-zinc-500", className)}
         {...props}
-        onFocus={(event) => {
-          if (operationsRef) operationsRef.current = insert;
-          props.onFocus?.(event);
-        }}
       />
-      {!operationsRef && <OperationsRow insert={insert} />}
+      </div>
+      <div role="group" aria-label="Insert operator" className="mt-3 hidden gap-2 group-focus-within/amount:flex">
+        {OPERATORS.map(([operator, symbol]) => (
+          <button key={operator} type="button" tabIndex={-1} aria-label={`Insert ${operator}`} onPointerDown={(event) => event.preventDefault()} onMouseDown={(event) => event.preventDefault()} onClick={() => insert(operator)} className="h-11 min-w-0 flex-1 rounded-full bg-raised text-xl font-semibold text-cream active:bg-line">
+            {symbol}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

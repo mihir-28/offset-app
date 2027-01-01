@@ -1,8 +1,8 @@
 export const siteConfig = {
     name: "Offset",
-    title: "Offset | Card Liability Tracker",
+    title: "Offset | Know what is really yours to pay",
     description:
-        "Track credit card liabilities across custom buckets, and billing cycles.",
+        "Know how much of your card bill is really yours. Track spending, split it by person, and see what is left to pay.",
     url: "https://offset-app.mihirnagda.in",
     locale: "en_US",
     keywords: [

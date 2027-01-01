@@ -43,7 +43,8 @@ const createChannel = () => LocalNotifications.createChannel({
 
 const notificationDefaults = {
   channelId: CHANNEL_ID,
-  smallIcon: "ic_shortcut_statements",
+  smallIcon: "ic_stat_offset",
+  iconColor: "#FFB020",
   isExactNotification: false,
   extra: { url: "/statements" },
 };

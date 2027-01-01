@@ -1,11 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { AlertTriangle, ArrowLeft, LogOut, Mail, Trash2, User } from "lucide-react";
+import { AlertTriangle, LogOut } from "lucide-react";
 import { useAuth } from "../../../context/auth-context";
 import { Button } from "../../../components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../../components/ui/dialog";
+import { BackTitle, Card, quietButton } from "../../../components/offset-ui";
+import { cn } from "../../../lib/utils";
 
 export default function AccountSettingsPage() {
   const { profile, logout, deleteAccount } = useAuth();
@@ -44,89 +45,35 @@ export default function AccountSettingsPage() {
   };
 
   return (
-    <div className="w-full max-w-md space-y-4">
-      <div className="space-y-4 border-b border-zinc-800 pb-4">
-        <Link href="/settings" className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-400 hover:text-white">
-          <ArrowLeft className="h-4 w-4" /> Settings
-        </Link>
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">Account</h2>
-          <p className="mt-1 text-xs text-zinc-500">Profile and session controls.</p>
-        </div>
-      </div>
+    <div className="w-full max-w-xl space-y-5">
+      <BackTitle href="/settings" title="Account" note="Your profile and sign-in." />
 
-      <section className="overflow-hidden rounded-2xl border border-zinc-800 bg-[#111113]">
-        <div className="flex items-center gap-4 border-b border-zinc-800/70 px-4 py-4">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full border border-zinc-700 bg-zinc-850 text-zinc-500">
-            {profile?.name ? (
-              <span className="text-lg font-extrabold uppercase text-blue-400">
-                {profile.name.charAt(0)}
-              </span>
-            ) : (
-              <User className="h-7 w-7" />
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <h3 className="truncate text-base font-bold text-white">{profile?.name || "User"}</h3>
-            <p className="mt-1 flex items-center gap-1.5 truncate text-xs text-zinc-400">
-              <Mail className="h-3.5 w-3.5 shrink-0 text-zinc-650" />
-              {profile?.email || "No email available"}
-            </p>
-          </div>
+      <Card className="flex items-center gap-4">
+        <div className="display grid size-16 shrink-0 place-items-center rounded-full bg-brand text-2xl text-ink uppercase">{profile?.name?.charAt(0) || "?"}</div>
+        <div className="min-w-0">
+          <h2 className="truncate text-xl font-bold">{profile?.name || "User"}</h2>
+          <p className="truncate text-base text-soft">{profile?.email || "No email"}</p>
         </div>
+      </Card>
 
-        <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h4 className="text-sm font-bold text-white">Sign Out</h4>
-            <p className="mt-0.5 text-xs text-zinc-500">End this device session.</p>
-          </div>
-          <Button
-            onClick={handleLogout}
-            disabled={logoutLoading}
-            className="h-10 rounded-xl border border-red-500/20 bg-red-500/10 px-5 text-xs font-semibold text-red-400 hover:bg-red-500/20"
-          >
-            {logoutLoading ? (
-              <div className="h-4 w-4 rounded-full border-2 border-red-400 border-t-transparent animate-spin" />
-            ) : (
-              <>
-                <LogOut className="mr-1.5 h-3.5 w-3.5" /> Sign Out
-              </>
-            )}
-          </Button>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-zinc-800 bg-[#111113] p-4">
-        <p className="text-[11px] font-semibold uppercase tracking-widest text-red-400">Danger zone</p>
-        <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h4 className="text-sm font-bold text-zinc-100">Delete account</h4>
-            <p className="mt-0.5 max-w-xs text-xs leading-relaxed text-zinc-500">Permanently remove your Offset account and stored data.</p>
-          </div>
-          <Button
-            onClick={() => setDeleteDialogOpen(true)}
-            className="h-9 shrink-0 rounded-lg border border-red-500/30 bg-transparent px-4 text-xs font-semibold text-red-400 hover:bg-red-500/10"
-          >
-            <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Delete Account
-          </Button>
-        </div>
-      </section>
+      <button onClick={() => void handleLogout()} disabled={logoutLoading} className={cn(quietButton, "bg-card")}><LogOut className="size-5" /> {logoutLoading ? "Signing out..." : "Sign out"}</button>
+      <button onClick={() => setDeleteDialogOpen(true)} className="flex h-12 w-full items-center justify-center text-base font-semibold text-bad">Delete account</button>
 
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent showCloseButton={!deleteLoading} className="max-w-md gap-5 rounded-2xl border border-red-500/20 bg-[#111113] p-6 text-zinc-100 shadow-2xl">
+        <DialogContent showCloseButton={!deleteLoading} className="max-w-xl gap-5 rounded-2xl border-0 bg-card p-6 text-zinc-100 shadow-2xl">
           <DialogHeader className="gap-2">
-            <DialogTitle className="flex items-center gap-2 text-lg font-bold text-white">
-              <AlertTriangle className="h-5 w-5 text-red-400" /> Delete account?
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold text-cream">
+              <AlertTriangle className="h-5 w-5 text-bad" /> Delete account?
             </DialogTitle>
-            <DialogDescription className="text-xs leading-relaxed text-zinc-400">
-              This permanently deletes your profile, cards, transactions, and statements. This cannot be undone.
+            <DialogDescription className="text-[15px] leading-relaxed text-zinc-400">
+              This permanently deletes your profile, cards, purchases and bills. This cannot be undone.
             </DialogDescription>
           </DialogHeader>
-          {deleteError && <p className="rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs text-red-300">{deleteError}</p>}
-          <DialogFooter className="-mx-6 -mb-6 border-zinc-800 bg-zinc-900/50 p-4 sm:flex-row">
-            <DialogClose render={<Button variant="outline" />} disabled={deleteLoading} className="border-zinc-700 bg-transparent text-zinc-200 hover:bg-zinc-800">Cancel</DialogClose>
-            <Button onClick={handleDeleteAccount} disabled={deleteLoading} className="bg-red-500 text-white hover:bg-red-600">
-              {deleteLoading ? "Deleting..." : "Delete Account"}
+          {deleteError && <p className="rounded-full border border-bad/20 bg-bad/10 p-3 text-[15px] text-bad">{deleteError}</p>}
+          <DialogFooter className="-mx-6 -mb-6 border-0 bg-transparent p-5 pt-1 sm:flex-row">
+            <DialogClose render={<Button variant="outline" />} disabled={deleteLoading} className="h-14 flex-1 rounded-full border-0 bg-raised text-base font-bold">Cancel</DialogClose>
+            <Button onClick={handleDeleteAccount} disabled={deleteLoading} className="h-14 flex-1 rounded-full bg-bad text-base font-bold text-ink">
+              {deleteLoading ? "Deleting..." : "Delete account"}
             </Button>
           </DialogFooter>
         </DialogContent>

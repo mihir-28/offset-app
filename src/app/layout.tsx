@@ -1,15 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Outfit, Inter } from "next/font/google";
+import { Sora, Inter } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "../context/auth-context";
 import LayoutWrapper from "../components/layout-wrapper";
 import { Toaster } from "sonner";
 import { siteConfig } from "../lib/siteConfig";
 
-const outfit = Outfit({
+const sora = Sora({
     subsets: ["latin"],
-    variable: "--font-outfit",
-    weight: ["400", "500", "600", "700", "800"],
+    variable: "--font-sora",
+    weight: ["600", "700"],
 });
 
 const inter = Inter({
@@ -31,6 +31,7 @@ export const metadata: Metadata = {
     manifest: "/site.webmanifest",
     icons: {
         icon: [
+            { url: "/icon.svg", type: "image/svg+xml" },
             { url: "/favicon-16x16.png", sizes: "16x16", type: "image/png" },
             { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },
             { url: "/favicon.ico" },
@@ -72,7 +73,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-    themeColor: "#09090B",
+    themeColor: "#14120F",
     viewportFit: "cover",
     width: "device-width",
     initialScale: 1,
@@ -88,13 +89,13 @@ export default function RootLayout({
     return (
         <html
             lang="en"
-            className={`${outfit.variable} ${inter.variable} dark h-full antialiased`}
+            className={`${sora.variable} ${inter.variable} dark h-full antialiased`}
             style={{ colorScheme: "dark" }}
         >
-            <body className="min-h-full flex flex-col bg-[#09090B] text-zinc-100 font-body selection:bg-blue-500/20 selection:text-white">
+            <body className="min-h-full flex flex-col bg-[#14120F] text-zinc-100 font-body selection:bg-brand/30 selection:text-white">
                 <AuthProvider>
                     <LayoutWrapper>{children}</LayoutWrapper>
-                    <Toaster theme="dark" position="top-center" closeButton mobileOffset={{ top: "calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 16px)" }} />
+                    <Toaster theme="dark" position="top-center" toastOptions={{ style: { background: "#28241E", border: 0, color: "#FFF4DF", borderRadius: 24, padding: "14px 16px 14px 20px", fontSize: 16, fontFamily: "var(--font-inter)", boxShadow: "0 12px 32px #0008" }, actionButtonStyle: { background: "#FFF4DF", color: "#14120F", height: 44, padding: "0 18px", borderRadius: 999, fontSize: 15, fontWeight: 700 } }} mobileOffset={{ top: "calc(var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) + 16px)" }} />
                 </AuthProvider>
             </body>
         </html>

@@ -38,7 +38,7 @@ test("changing the billing day rebuilds statements without losing data", async (
   await h.updateCycle(september, { status: "CLOSED", paidAt: "2026-10-25T00:00:00.000Z" });
 
   // Locked statements reject edits.
-  await assert.rejects(h.addTransaction(uid, card.id, tx("late", new Date(2026, 9, 6)), 21), /closed/);
+  await assert.rejects(h.addTransaction(uid, card.id, tx("late", new Date(2026, 9, 6)), 21), /locked/);
 
   await h.changeCycleStartDay(card, 22);
   const once = await load(card.id);

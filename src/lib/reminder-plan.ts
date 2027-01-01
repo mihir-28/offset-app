@@ -40,7 +40,7 @@ export function planReminders(cards: ReminderCard[], settledCycles: Set<string>,
 
       reminders.push({
         at: atReminderHour(endDate, -2),
-        title: `${card.name}: statement closing soon`,
+        title: `${card.name}: bill closes soon`,
         body: "Your billing cycle ends in 2 days.",
       });
 
@@ -49,8 +49,8 @@ export function planReminders(cards: ReminderCard[], settledCycles: Set<string>,
       if (card.dueDays) {
         const due = getDueDate(endDate, card.dueDays);
         reminders.push(
-          { at: atReminderHour(due, -3), title: `${card.name}: bill due in 3 days`, body: "Pay it, then mark the statement as paid in Offset." },
-          { at: atReminderHour(due, 0), title: `${card.name}: bill due today`, body: "Pay it, then mark the statement as paid in Offset." }
+          { at: atReminderHour(due, -3), title: `${card.name}: bill due in 3 days`, body: "Pay it, then mark the bill as paid in Offset." },
+          { at: atReminderHour(due, 0), title: `${card.name}: bill due today`, body: "Pay it, then mark the bill as paid in Offset." }
         );
       } else {
         reminders.push(

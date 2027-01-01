@@ -112,7 +112,7 @@ class ExpressionParser {
 }
 
 export function evaluateAmountExpression(input: string) {
-  const trimmed = input.trim();
+  const trimmed = input.replace(/[,₹]/g, "").trim();
   if (!trimmed) return 0;
   const value = new ExpressionParser(trimmed).parse();
   return Math.round(value * 100) / 100;

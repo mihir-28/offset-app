@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowLeft, Bell, BellOff, CheckCircle2, Loader2 } from "lucide-react";
+import { Bell, CheckCircle2, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { collection, deleteDoc, doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { useAuth } from "../../../context/auth-context";
 import { db } from "../../../lib/firebase";
 import { disableReminders, enableReminders, getNextReminder, isNativeAndroid as checkNativeAndroid, remindersEnabled, sendTestReminder, syncReminders } from "../../../lib/local-reminders";
-import { Button } from "../../../components/ui/button";
+import { cn, formatDay } from "../../../lib/utils";
+import { BackTitle, Card, primaryButton, quietButton } from "../../../components/offset-ui";
 
 function urlBase64ToUint8Array(value: string): Uint8Array<ArrayBuffer> {
   const base64 = `${value}${"=".repeat((4 - (value.length % 4)) % 4)}`.replace(/-/g, "+").replace(/_/g, "/");
@@ -189,22 +189,27 @@ export default function NotificationSettingsPage() {
   const configured = isNativeAndroid || Boolean(vapidPublicKey);
 
   return (
-    <div className="mx-auto w-full max-w-md space-y-5">
-      <Link href="/settings" className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-400 hover:text-white"><ArrowLeft className="h-4 w-4" /> Settings</Link>
-      <div><h2 className="text-2xl font-bold text-white">Notifications</h2><p className="mt-1 text-xs text-zinc-500">Receive billing-cycle and bill-payment reminders on this device.</p></div>
-      <section className="rounded-2xl border border-zinc-800 bg-[#111113] p-4">
-        <div className="flex gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400">{enabled ? <CheckCircle2 className="h-5 w-5" /> : <Bell className="h-5 w-5" />}</div><div><h3 className="text-sm font-bold text-zinc-100">Billing reminders</h3><p className="mt-1 text-xs leading-relaxed text-zinc-500">{isNativeAndroid ? "2 days before a statement closes, then 3 days before and on the due date. Without a due date set, 1 and 10 days after the bill." : "3 days before each cycle, then 1 and 10 days after bill generation."}</p></div></div>
-        {error && <p role="alert" className="mt-4 select-text rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-xs wrap-break-word whitespace-pre-wrap text-red-300">{error}</p>}
-        {!loading && !supported && <p className="mt-4 rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-200">This device does not support push notifications.</p>}
-        {!loading && supported && !configured && <p className="mt-4 rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-200">Notifications are not configured yet.</p>}
-        {!loading && permission === "denied" && <p className="mt-4 rounded-lg border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-200">{isNativeAndroid ? "Notifications are blocked. Open Android Settings > Apps > Offset > Notifications, allow them, then come back here." : "Notifications are blocked. Allow them for this site in your browser settings, then reload."}</p>}
-        {enabled && nextReminder && <p className="mt-4 rounded-lg bg-zinc-900 p-3 text-xs text-zinc-300">Next: <strong>{nextReminder.title}</strong>, {nextReminder.at.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}</p>}
-        {enabled && <Button variant="outline" onClick={() => void sendTest()} disabled={loading} className="mt-4 h-10 w-full rounded-xl border-zinc-700 bg-transparent text-xs font-bold text-zinc-200 hover:bg-zinc-800">Send a test notification</Button>}
-        {testSent && <p role="status" className="mt-2 text-xs leading-relaxed text-zinc-500">{isNativeAndroid ? "Sent. It can take a minute to arrive. If it never does, allow background activity for Offset in Android's battery settings." : "Sent to this browser."}</p>}
-        <Button onClick={() => void (enabled ? disable() : enable())} disabled={loading || !supported || !configured || permission === "denied"} className="mt-4 h-10 w-full rounded-xl bg-blue-500 text-xs font-bold text-black hover:bg-blue-400 disabled:bg-zinc-800 disabled:text-zinc-500">
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : enabled ? <><BellOff className="mr-1.5 h-4 w-4" /> Disable reminders</> : <><Bell className="mr-1.5 h-4 w-4" /> Enable reminders</>}
-        </Button>
-      </section>
+    <div className="mx-auto w-full max-w-xl space-y-5">
+      <BackTitle href="/settings" title="Reminders" note="Never miss a card bill." />
+      <Card className="space-y-5">
+        <div className="flex items-center gap-4">
+          <span className={cn("grid size-14 shrink-0 place-items-center rounded-2xl", enabled ? "bg-good/15 text-good" : "bg-brand/15 text-brand")}>{enabled ? <CheckCircle2 className="size-7" /> : <Bell className="size-7" />}</span>
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold">{enabled ? "Reminders are on" : "Reminders are off"}</h2>
+            {enabled && nextReminder && <p className="text-base text-soft">Next: {nextReminder.title}, {formatDay(nextReminder.at)}</p>}
+          </div>
+        </div>
+        <p className="text-base leading-relaxed text-soft">{isNativeAndroid ? "You get a reminder 2 days before a bill closes, 3 days before it is due, and on the due date. Without a due date, you get one 1 and 10 days after the bill." : "You get a reminder 3 days before a bill closes, then 1 and 10 days after it is ready."}</p>
+        {error && <p role="alert" className="rounded-3xl bg-bad/15 p-5 text-base wrap-break-word text-bad select-text">{error}</p>}
+        {!loading && !supported && <p className="rounded-3xl bg-due/15 p-5 text-base text-due">This device does not support notifications.</p>}
+        {!loading && supported && !configured && <p className="rounded-3xl bg-due/15 p-5 text-base text-due">Notifications are not set up in this build.</p>}
+        {!loading && permission === "denied" && <p className="rounded-3xl bg-due/15 p-5 text-base text-due">{isNativeAndroid ? "Notifications are blocked. Open Android Settings > Apps > Offset > Notifications, allow them, then come back here." : "Notifications are blocked. Allow them for this site in your browser settings, then reload."}</p>}
+        {enabled && <button onClick={() => void sendTest()} disabled={loading} className={primaryButton}>Send a test</button>}
+        {testSent && <p role="status" className="text-center text-base text-soft">{isNativeAndroid ? "Sent. It can take a minute. If it never arrives, allow background activity for Offset in Android's battery settings." : "Sent to this browser."}</p>}
+        <button onClick={() => void (enabled ? disable() : enable())} disabled={loading || !supported || !configured || permission === "denied"} className={enabled ? quietButton : cn(primaryButton, "bg-brand")}>
+          {loading ? <Loader2 aria-label="Loading" className="size-6 animate-spin" /> : enabled ? "Turn off" : "Turn on reminders"}
+        </button>
+      </Card>
     </div>
   );
 }

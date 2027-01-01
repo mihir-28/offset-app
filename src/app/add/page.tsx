@@ -1,438 +1,158 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useForm, useWatch } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
-import { doc, getDoc } from "firebase/firestore";
-import { Calendar as CalendarIcon, ChevronLeft, Trash2 } from "lucide-react";
-import { useAuth } from "../../context/auth-context";
-import { db } from "../../lib/firebase";
-import { addTransaction, updateTransaction, DEFAULT_BUCKETS, TransactionData, decryptTransactionDoc } from "../../lib/db-helpers";
-import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
-import { Calendar } from "../../components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "../../components/ui/popover";
-import { cn, formatINR } from "../../lib/utils";
-import { evaluateAmountExpression } from "../../lib/calculator";
-import { AmountInput, AmountInputGroup } from "../../components/amount-input";
+import { X } from "lucide-react";
 import { toast } from "sonner";
-import { confirmDeleteTransaction } from "../../components/delete-transaction";
+import { AmountInput } from "../../components/amount-input";
+import { BillsGate, Empty, primaryButton, roundButton } from "../../components/offset-ui";
+import { useAuth } from "../../context/auth-context";
+import { useBills } from "../../context/bills-context";
+import { evaluateAmountExpression } from "../../lib/calculator";
 import { getBucketColor } from "../../lib/bucket-colors";
+import { formatDateKey, getCycleIdDate } from "../../lib/cycle-utils";
+import { addTransaction, TransactionData, updateTransaction } from "../../lib/db-helpers";
+import { cn, formatMoney } from "../../lib/utils";
 
-const transactionSchema = z.object({
-  transactionName: z.string().min(1, "Transaction name is required"),
-  transactionDate: z.date(),
-  amount: z.number({ message: "Amount is required" }).min(0.01, "Amount must be greater than 0"),
-  deposit: z.number({ message: "Deposit must be a number" }).or(z.nan()).transform((val) => isNaN(val) ? 0 : val),
-  owner: z.string().min(1, "Owner is required"),
-});
+const showAmount = (value: number) => Number.isInteger(value) ? String(value) : value.toFixed(2);
 
-type TransactionFormValues = z.infer<typeof transactionSchema>;
+/** The value of a sum, or null while it is unfinished or invalid. */
+function readAmount(text: string): number | null {
+  try {
+    return evaluateAmountExpression(text);
+  } catch {
+    return null;
+  }
+}
 
-export default function AddTransactionPage() {
+function useLeave() {
   const router = useRouter();
-  const { user, profile, activeCard } = useAuth();
-  const searchParams = useSearchParams();
-  const editId = searchParams.get("edit");
+  return () => { if (window.history.length > 1) router.back(); else router.push("/"); };
+}
 
-  const [editData, setEditData] = useState<TransactionData | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loadingTx, setLoadingTx] = useState(!!editId);
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const [deleteLoading, setDeleteLoading] = useState(false);
-  const [depositExpression, setDepositExpression] = useState("");
-  const [depositExpressionError, setDepositExpressionError] = useState("");
-  const [amountExpression, setAmountExpression] = useState("");
-  const [amountExpressionError, setAmountExpressionError] = useState("");
+function PurchaseForm({ editing }: { editing?: TransactionData }) {
+  const { user, activeCard } = useAuth();
+  const { buckets } = useBills();
+  const router = useRouter();
+  const leave = useLeave();
+  const [amount, setAmount] = useState(editing ? showAmount(editing.amount) : "");
+  const [back, setBack] = useState(editing?.deposit ? showAmount(editing.deposit) : "");
+  const [name, setName] = useState(editing?.transactionName || "");
+  const [bucket, setBucket] = useState(editing?.owner || buckets[0]);
+  const [day, setDay] = useState(formatDateKey(editing?.transactionDate || new Date()));
+  const [errors, setErrors] = useState<{ amount?: string; name?: string; back?: string }>({});
+  const [saving, setSaving] = useState(false);
 
-  const buckets = useMemo(() => activeCard?.buckets || profile?.buckets || DEFAULT_BUCKETS, [activeCard?.buckets, profile?.buckets]);
-
-  const form = useForm<TransactionFormValues>({
-    resolver: zodResolver(transactionSchema),
-    defaultValues: {
-      transactionName: "",
-      transactionDate: new Date(),
-      amount: 0,
-      deposit: 0,
-      owner: "",
-    },
-  });
-
-  const { register, handleSubmit, setValue, reset, control, formState: { errors } } = form;
-
-  // Watch fields for Outstanding Preview
-  const amount = useWatch({ control, name: "amount" }) || 0;
-  const deposit = useWatch({ control, name: "deposit" }) || 0;
-  const transactionDate = useWatch({ control, name: "transactionDate" });
-  const owner = useWatch({ control, name: "owner" });
-
-  const outstanding = Math.max(0, amount - deposit);
-
-  const commitAmountExpression = () => {
-    try {
-      const resolved = evaluateAmountExpression(amountExpression);
-      if (resolved <= 0) {
-        throw new Error("Amount must be greater than 0");
-      }
-      setValue("amount", resolved, { shouldValidate: true, shouldDirty: true });
-      setAmountExpression(resolved.toFixed(2));
-      setAmountExpressionError("");
-      return true;
-    } catch (error) {
-      setAmountExpressionError((error as { message?: string }).message || "Invalid amount expression.");
-      return false;
-    }
+  const options = buckets.includes(bucket) ? buckets : [...buckets, bucket];
+  const spent = readAmount(amount);
+  const paidBack = readAmount(back);
+  const tidy = (text: string, apply: (next: string) => void) => {
+    const value = readAmount(text);
+    if (text.trim() && value !== null) apply(showAmount(value));
   };
 
-  const commitDepositExpression = () => {
-    try {
-      const resolved = evaluateAmountExpression(depositExpression);
-      setValue("deposit", resolved, { shouldValidate: true, shouldDirty: true });
-      setDepositExpression(depositExpression.trim() ? resolved.toFixed(2) : "");
-      setDepositExpressionError("");
-      return true;
-    } catch (error) {
-      setDepositExpressionError((error as Error).message || "Invalid deposit expression.");
-      return false;
-    }
-  };
-
-  const selectOptions = [...buckets];
-  if (owner && !selectOptions.includes(owner)) {
-    selectOptions.push(owner);
-  }
-
-  // Set default owner value when buckets load and not editing
-  useEffect(() => {
-    if (!editId && buckets.length > 0 && !owner) {
-      setValue("owner", buckets[0]);
-    }
-  }, [buckets, editId, setValue, owner]);
-
-  // Fetch edit data if editId is provided
-  useEffect(() => {
-    if (!editId || !user || !activeCard) return;
-
-    const fetchTx = async () => {
-      try {
-        const txRef = doc(db, "transactions", editId);
-        const snap = await getDoc(txRef);
-        if (snap.exists()) {
-          const data = await decryptTransactionDoc(snap.data(), snap.id);
-          if (data.deleted || data.userId !== user.uid || data.cardId !== activeCard.id) {
-            console.error("Transaction is deleted");
-            router.replace("/add");
-            return;
-          }
-          const formattedTx = {
-            ...data,
-            transactionDate: data.transactionDate,
-          };
-          setEditData(formattedTx);
-
-          reset({
-            transactionName: formattedTx.transactionName,
-            transactionDate: formattedTx.transactionDate,
-            amount: formattedTx.amount,
-            deposit: formattedTx.deposit,
-            owner: formattedTx.owner,
-          });
-          setAmountExpression(formattedTx.amount.toFixed(2));
-          setDepositExpression(formattedTx.deposit.toFixed(2));
-        } else {
-          console.error("Transaction not found");
-          router.replace("/add");
-        }
-      } catch (err) {
-        console.error("Failed to load transaction:", err);
-      } finally {
-        setLoadingTx(false);
-      }
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!user || !activeCard || saving) return;
+    const problems = {
+      amount: spent === null ? "Check the sum" : spent <= 0 ? "Enter an amount" : undefined,
+      name: name.trim() ? undefined : "Say what it was",
+      back: paidBack === null ? "Check the sum" : paidBack < 0 ? "Cannot be less than zero" : undefined,
     };
+    setErrors(problems);
+    const date = getCycleIdDate(day);
+    if (problems.amount || problems.name || problems.back || !date || spent === null || paidBack === null) return;
 
-    fetchTx();
-  }, [editId, user, activeCard, reset, router]);
-
-  const onSubmit = async (values: TransactionFormValues) => {
-    if (!user || !activeCard) return;
-    setLoading(true);
-
+    // Keep the original time when the day has not changed, so the order stays the same.
+    const transactionDate = editing && formatDateKey(editing.transactionDate) === day ? editing.transactionDate : date;
+    const data = { transactionName: name.trim(), transactionDate, amount: spent, deposit: paidBack, owner: bucket };
+    setSaving(true);
     try {
-      if (editId && editData) {
-        await updateTransaction(user.uid, activeCard.id, editId, values, activeCard.cycleStartDay);
+      if (editing) {
+        await updateTransaction(user.uid, activeCard.id, editing.id!, data, activeCard.cycleStartDay);
+        leave();
       } else {
-        await addTransaction(user.uid, activeCard.id, values, activeCard.cycleStartDay);
+        await addTransaction(user.uid, activeCard.id, data, activeCard.cycleStartDay);
+        router.push("/");
       }
-      router.push("/");
+      toast.success(editing ? "Changes saved" : "Purchase saved");
     } catch (error) {
-      const err = error as { message?: string };
-      toast.error(err?.message || "Failed to save transaction.");
-    } finally {
-      setLoading(false);
+      toast.error((error as Error)?.message || "Could not save. Check your connection and try again.");
+      setSaving(false);
     }
   };
 
-  const handleDelete = async () => {
-    if (!editId) return;
-    setDeleteLoading(true);
-    const deleted = await confirmDeleteTransaction(editId);
-    setDeleteLoading(false);
-    if (deleted) router.push("/");
-  };
-
-  if (loadingTx) {
-    return (
-      <div className="flex h-[50vh] items-center justify-center text-zinc-400">
-        <div className="flex flex-col items-center">
-          <div className="relative w-12 h-12 mb-3">
-            <div className="absolute inset-0 rounded-full border-2 border-blue-500/20 border-t-blue-500 animate-spin"></div>
-            <div className="absolute inset-1 rounded-full border-2 border-purple-500/15 border-b-purple-400 animate-spin duration-1000"></div>
-          </div>
-          <p className="text-xs tracking-widest text-zinc-400 font-sans uppercase animate-pulse">Loading Transaction...</p>
-        </div>
-      </div>
-    );
-  }
+  const field = "rounded-3xl bg-card px-[22px] py-4 focus-within:ring-2 focus-within:ring-brand";
+  const problem = (text?: string) => text && <p role="alert" className="mt-1 text-sm text-bad">{text}</p>;
 
   return (
-    <div className="w-full max-w-2xl mx-auto space-y-6 pb-6 relative z-10">
-      
-      {/* Header with back navigation */}
-      <div className="flex items-center space-x-3">
-        <button
-          onClick={() => router.back()}
-          className="p-2.5 rounded-xl bg-zinc-900/60 border border-zinc-800/40 text-zinc-400 hover:text-white cursor-pointer transition-colors"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-        <h1 className="text-2xl font-extrabold tracking-tight text-white font-sans">
-          {editId ? "Edit Transaction" : "New Transaction"}
-        </h1>
+    <form onSubmit={save} noValidate>
+      <div className="pt-8 pb-8 text-center">
+        <label htmlFor="amount" className="text-[17px] text-zinc-300">Amount</label>
+        <AmountInput
+          id="amount" autoFocus={!editing} value={amount} onValueChange={setAmount} onBlur={() => tidy(amount, setAmount)} placeholder="0"
+          symbolClassName={cn("display mr-1", amount.length <= 6 ? "text-[46px]" : "text-[30px]")}
+          className={cn("display mt-1 h-24 w-auto max-w-full [field-sizing:content] caret-brand", amount.length <= 6 ? "text-[76px]" : amount.length <= 9 ? "text-[54px]" : "text-[34px]")}
+        />
+        {problem(errors.amount)}
       </div>
 
-      {/* Form Card */}
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          const amountValid = commitAmountExpression();
-          const depositValid = commitDepositExpression();
-          if (!amountValid || !depositValid) return;
-          void handleSubmit(onSubmit)(event);
-        }}
-        className="p-6 rounded-2xl glass-panel border border-zinc-800 space-y-5 bg-[#111113]/40"
-      >
-        
-        {/* Transaction Name */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Transaction Name
-          </label>
-          <Input
-            placeholder="e.g., Grocery Store"
-            {...register("transactionName")}
-            className="bg-zinc-900/50 border-zinc-850 focus:border-blue-500/30 text-zinc-100 placeholder:text-zinc-600 rounded-xl h-11"
-          />
-          {errors.transactionName && (
-            <p className="text-xs text-red-400">{errors.transactionName.message}</p>
-          )}
+      <div className="space-y-3">
+        <div className={field}>
+          <label htmlFor="name" className="text-sm text-soft">What was it?</label>
+          <input id="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={80} autoComplete="off" placeholder="Dinner" className="mt-0.5 block w-full bg-transparent text-xl font-semibold outline-none placeholder:font-normal placeholder:text-zinc-500" />
+          {problem(errors.name)}
         </div>
 
-        {/* Transaction Date */}
-        <div className="space-y-1.5 flex flex-col">
-          <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Transaction Date
-          </label>
-          <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-            <PopoverTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="outline"
-                  className={cn(
-                    "w-full h-11 bg-zinc-900/50 border-zinc-850 justify-start text-left font-normal rounded-xl cursor-pointer text-zinc-100 hover:bg-zinc-800 hover:text-white transition-colors",
-                    !transactionDate && "text-zinc-500"
-                  )}
-                />
-              }
-            >
-              <CalendarIcon className="mr-2.5 h-4.5 w-4.5 text-zinc-500" />
-              {transactionDate ? (
-                transactionDate.toLocaleDateString("en-US", {
-                  year: "numeric",
-                  month: "long",
-                  day: "numeric",
-                })
-              ) : (
-                <span>Pick a date</span>
-              )}
-            </PopoverTrigger>
-            <PopoverContent className="w-auto p-0 bg-zinc-950 border-zinc-850 z-50 rounded-xl shadow-2xl" align="start">
-              <Calendar
-                mode="single"
-                selected={transactionDate}
-                onSelect={(date) => {
-                  if (date) {
-                    setValue("transactionDate", date);
-                    setCalendarOpen(false);
-                  }
-                }}
-                className="bg-zinc-950 border border-zinc-850 text-zinc-100 rounded-xl"
-              />
-            </PopoverContent>
-          </Popover>
-          {errors.transactionDate && (
-            <p className="text-xs text-red-400">{errors.transactionDate.message}</p>
-          )}
+        <p id="bucket-label" className="px-1.5 pt-3 text-[15px] text-soft">Who is it for?</p>
+        <div role="group" aria-labelledby="bucket-label" className="flex flex-wrap gap-2.5">
+          {options.map((option) => (
+            <button key={option} type="button" onClick={() => setBucket(option)} aria-pressed={bucket === option} className={cn("flex h-[58px] min-w-[30%] flex-1 items-center justify-center gap-2.5 rounded-full px-5 text-[17px] font-semibold transition active:scale-95", bucket === option ? "bg-cream text-ink" : "bg-card")}>
+              <span className="size-[11px] shrink-0 rounded-full" style={{ background: getBucketColor(option) }} /><span className="truncate">{option}</span>
+            </button>
+          ))}
         </div>
 
-        {/* Amount & Deposit */}
-        <AmountInputGroup className="grid grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Amount (₹)
-            </label>
-            <AmountInput
-              placeholder="100+50*2"
-              value={amountExpression}
-              onValueChange={(next) => {
-                setAmountExpression(next);
-                setAmountExpressionError("");
-              }}
-              onBlur={() => {
-                if (amountExpression.trim()) {
-                  commitAmountExpression();
-                }
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  commitAmountExpression();
-                }
-              }}
-              className="bg-zinc-900/50 border-zinc-850 focus:border-blue-500/30 text-zinc-100 placeholder:text-zinc-600 rounded-xl h-11"
-            />
-            <input type="hidden" {...register("amount", { valueAsNumber: true })} />
-            {errors.amount && (
-              <p className="text-xs text-red-400">{errors.amount.message}</p>
-            )}
-            {amountExpressionError && (
-              <p className="text-xs text-red-400">{amountExpressionError}</p>
-            )}
+        <div className="grid grid-cols-2 gap-3 pt-3">
+          <div className={field}>
+            <label htmlFor="day" className="text-sm text-soft">Date</label>
+            <input id="day" type="date" required value={day} onChange={(event) => event.target.value && setDay(event.target.value)} className="mt-0.5 block h-7 w-full min-w-0 bg-transparent text-[17px] font-semibold outline-none" />
           </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Deposit (₹)
-            </label>
-            <AmountInput
-              placeholder="100+50*2"
-              value={depositExpression}
-              onValueChange={(next) => {
-                setDepositExpression(next);
-                setDepositExpressionError("");
-              }}
-              onBlur={commitDepositExpression}
-              className="bg-zinc-900/50 border-zinc-850 focus:border-blue-500/30 text-zinc-100 placeholder:text-zinc-600 rounded-xl h-11"
-            />
-            <input type="hidden" {...register("deposit", { valueAsNumber: true })} />
-            {depositExpressionError && <p className="text-xs text-red-400">{depositExpressionError}</p>}
-            {errors.deposit && (
-              <p className="text-xs text-red-400">{errors.deposit.message}</p>
-            )}
-          </div>
-        </AmountInputGroup>
-
-        {/* Owner Toggle */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Allocate to Bucket
-          </label>
-          <div className="flex flex-wrap gap-2 bg-zinc-900 p-1.5 rounded-xl border border-zinc-850">
-            {selectOptions.map((opt) => {
-              const isSelected = owner === opt;
-              const colors = getBucketColor(opt);
-              return (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => setValue("owner", opt)}
-                  className={cn(
-                    "flex-1 min-w-[100px] py-2.5 px-4 text-xs font-bold rounded-lg transition-all cursor-pointer text-center truncate",
-                    isSelected
-                      ? `${colors.solid} text-black font-extrabold shadow-md`
-                      : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-850/40"
-                  )}
-                  title={opt}
-                >
-                  {opt}
-                </button>
-              );
-            })}
+          <div className={field}>
+            <label htmlFor="back" className="text-sm text-soft">Paid back so far</label>
+            <AmountInput id="back" value={back} onValueChange={setBack} onBlur={() => tidy(back, setBack)} placeholder="0" symbolClassName="mr-1 text-xl font-semibold" className="mt-0.5 h-7 text-xl font-semibold" />
+            {problem(errors.back)}
           </div>
         </div>
+      </div>
 
-        {/* Outstanding Preview Card */}
-        <div className="mt-4 p-4 rounded-xl border border-zinc-850 bg-[#161619]/60 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
-              Outstanding Preview
-            </p>
-            <p className="text-[10px] text-zinc-500 mt-0.5">
-              Amount (₹{amount}) - Deposit (₹{deposit})
-            </p>
-          </div>
-          <div className="text-right">
-            <span className="text-2xl font-extrabold text-blue-400">
-              ₹{formatINR(outstanding)}
-            </span>
-          </div>
-        </div>
+      <div className="flex items-center justify-between px-1.5 py-7">
+        <span className="text-[17px]">Yours to pay</span>
+        <span className="money text-[30px] font-bold text-brand">{formatMoney((spent ?? 0) - (paidBack ?? 0))}</span>
+      </div>
+      <button type="submit" disabled={saving} className={cn(primaryButton, "h-16 bg-brand text-[19px]")}>{saving ? "Saving..." : editing ? "Save changes" : "Save purchase"}</button>
+    </form>
+  );
+}
 
-        {/* Submit Actions */}
-        <div className="flex flex-col sm:flex-row gap-3 pt-6 border-t border-zinc-800">
-          
-          {/* Delete Button (only if editing) */}
-          {editId && (
-            <Button
-              type="button"
-              disabled={deleteLoading}
-              onClick={handleDelete}
-              className="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 rounded-xl h-11 px-5 font-semibold text-xs transition-colors shrink-0 cursor-pointer w-full sm:w-auto"
-            >
-              {deleteLoading ? (
-                <div className="h-4 w-4 border-2 border-red-400 border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <>
-                  <Trash2 className="w-4 h-4 mr-1.5" /> Delete
-                </>
-              )}
-            </Button>
-          )}
+function AddPurchase() {
+  const { transactions } = useBills();
+  const editId = useSearchParams().get("edit");
+  const editing = editId ? transactions.find((tx) => tx.id === editId) : undefined;
+  if (editId && !editing) return <div className="mt-8"><Empty>This purchase is not on the selected card.</Empty></div>;
+  return <PurchaseForm key={editId || "new"} editing={editing} />;
+}
 
-          <div className="flex gap-3 w-full justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => router.back()}
-              className="flex-1 sm:flex-none bg-transparent hover:bg-zinc-800 border-zinc-850 text-zinc-300 rounded-xl h-11 px-6 font-semibold"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={loading}
-              className="flex-1 sm:flex-none bg-blue-500 hover:bg-blue-600 text-black font-semibold rounded-xl h-11 px-8"
-            >
-              {loading ? (
-                <div className="h-5 w-5 border-2 border-black border-t-transparent rounded-full animate-spin" />
-              ) : (
-                editId ? "Save Changes" : "Save Transaction"
-              )}
-            </Button>
-          </div>
-        </div>
-      </form>
+export default function AddPurchasePage() {
+  const leave = useLeave();
+  const editing = Boolean(useSearchParams().get("edit"));
+  return (
+    <div className="mx-auto w-full max-w-xl">
+      <div className="grid grid-cols-[48px_1fr_48px] items-center">
+        <button onClick={leave} aria-label="Close" className={roundButton}><X className="size-[22px]" /></button>
+        <h1 className="display text-center text-[21px]">{editing ? "Edit purchase" : "New purchase"}</h1>
+      </div>
+      <BillsGate><AddPurchase /></BillsGate>
     </div>
   );
 }

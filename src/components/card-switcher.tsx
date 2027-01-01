@@ -1,26 +1,23 @@
 "use client";
 
-import { CreditCard } from "lucide-react";
 import { useAuth } from "../context/auth-context";
+import { cn } from "../lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "./ui/select";
 
-export function CardSwitcher({ className = "", compact = false }: { className?: string; compact?: boolean }) {
+/** Current card name. With one card it is a plain label, because there is nothing to switch to. */
+export function CardSwitcher({ className }: { className?: string }) {
   const { cards, activeCard, selectCard } = useAuth();
-
   if (!activeCard) return null;
+  const shape = cn("flex h-12 max-w-[200px] min-w-0 items-center rounded-full bg-card px-[18px] text-[15px] font-semibold text-cream", className);
+  if (cards.length < 2) return <span className={shape}><span className="truncate">{activeCard.name}</span></span>;
 
   return (
     <Select value={activeCard.id} onValueChange={(cardId) => { if (cardId) void selectCard(cardId); }}>
-      <SelectTrigger aria-label={`Switch card. Current card: ${activeCard.name}`} className={`h-12 w-full rounded-xl border-zinc-800 bg-zinc-900 px-3 text-sm font-semibold text-zinc-100 hover:bg-zinc-800 ${compact ? "w-11 justify-center gap-0 border-transparent bg-transparent px-0 hover:bg-zinc-900 data-[size=default]:h-11 dark:!bg-transparent dark:hover:!bg-zinc-900 [&>svg:last-child]:hidden" : ""} ${className}`}>
-        <CreditCard className={`${compact ? "size-5.5" : "size-4"} shrink-0 text-blue-400`} />
-        {!compact && <span className="min-w-0 flex-1 whitespace-normal text-left leading-tight">{activeCard.name}</span>}
+      <SelectTrigger aria-label={`Switch card. Current card: ${activeCard.name}`} className={cn(shape, "gap-2 border-0 data-[size=default]:h-12 dark:bg-card dark:hover:bg-raised")}>
+        <span className="truncate">{activeCard.name}</span>
       </SelectTrigger>
-      <SelectContent align="end" className="w-auto min-w-64 rounded-xl border-zinc-800 bg-zinc-950 p-1 text-zinc-100 shadow-2xl">
-        {cards.map((card) => (
-          <SelectItem key={card.id} value={card.id} className="min-h-11 rounded-lg px-3 text-sm">
-            {card.name}
-          </SelectItem>
-        ))}
+      <SelectContent align="end" alignItemWithTrigger={false} className="w-auto min-w-56 rounded-3xl border-0 bg-raised p-2 text-cream ring-0">
+        {cards.map((card) => <SelectItem key={card.id} value={card.id} className="min-h-12 rounded-2xl px-4 text-base">{card.name}</SelectItem>)}
       </SelectContent>
     </Select>
   );
