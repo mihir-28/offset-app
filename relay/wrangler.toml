@@ -1,0 +1,16 @@
+# The feedback relay on Cloudflare. docs/feedback.md says how to set it up.
+name = "offset-feedback"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+REPO = "mihir-28/offset-app"
+# Where feedback may come from: the website, the Android app, and the app while it is being worked on.
+ORIGINS = "https://offset-app.mihirnagda.in https://localhost http://localhost:3000"
+# The number on the GitHub App's page. It isn't a secret. The app's key is, and goes in with `npx wrangler secret put PRIVATE_KEY`.
+APP_ID = "6494629"
+
+# Add this once you have the id from `npx wrangler kv namespace create STORE`. Wrangler refuses an empty one.
+# [[kv_namespaces]]
+# binding = "STORE"
+# id = ""

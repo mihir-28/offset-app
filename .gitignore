@@ -50,3 +50,7 @@ android/*.jks
 
 # firebase emulators
 *-debug.log
+
+# keys
+*.pem
+.wrangler/
