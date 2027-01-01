@@ -70,3 +70,4 @@ If sign-in or stored data changed, update **App content > Data safety** as well.
 |---|---|
 | `1.3.0` | The first public release. Bills rebuild when the start day changes, reminders on the phone, paid bills |
 | `2.0.0` | A new design and logo, sharing a bucket, paying back in one tap, and signing in with an email |
+| `2.1.0` | Sending feedback from the app |
