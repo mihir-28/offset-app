@@ -1,8 +1,13 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import {
   GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  updateProfile,
   signInWithCredential,
   signInWithPopup,
   signOut,
@@ -34,6 +39,9 @@ interface AuthContextType {
   profile: UserProfile | null;
   loading: boolean;
   loginWithGoogle: () => Promise<void>;
+  loginWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   updateBuckets: (newBuckets: string[]) => Promise<void>;
@@ -82,6 +90,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(isConfigValid);
   const [cards, setCards] = useState<CardData[]>([]);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  // Sign-up fires the auth listener before the new account has its display name.
+  const signUpName = useRef("");
 
   const refreshCards = async () => {
     if (!user) return;
@@ -101,7 +111,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const userProfile: UserProfile = {
           id: firebaseUser.uid,
           email: firebaseUser.email || "",
-          name: firebaseUser.displayName || "User",
+          name: firebaseUser.displayName || signUpName.current || firebaseUser.email?.split("@")[0] || "User",
           photoURL: firebaseUser.photoURL || "",
         };
 
@@ -205,6 +215,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const loginWithEmail = async (email: string, password: string) => {
+    await signInWithEmailAndPassword(auth, email.trim(), password);
+  };
+
+  const signUpWithEmail = async (name: string, email: string, password: string) => {
+    signUpName.current = name.trim();
+    try {
+      const { user: created } = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      // The account already works at this point, so neither of these may fail the sign-up.
+      await updateProfile(created, { displayName: name.trim() }).catch((error) => console.error("Saving the name failed:", error));
+      sendEmailVerification(created).catch((error) => console.error("Verification email failed:", error));
+    } finally {
+      signUpName.current = "";
+    }
+  };
+
+  const resetPassword = (email: string) => sendPasswordResetEmail(auth, email.trim());
+
   const logout = async () => {
     setLoading(true);
     try {
@@ -280,6 +308,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         profile,
         loading,
         loginWithGoogle,
+        loginWithEmail,
+        signUpWithEmail,
+        resetPassword,
         logout,
         deleteAccount,
         updateBuckets,
