@@ -4,6 +4,9 @@ export const siteConfig = {
     description:
         "Know how much of your card bill is really yours. Track spending, split it by person, and see what is left to pay.",
     url: "https://offset-app.mihirnagda.in",
+    repository: "https://github.com/mihir-28/offset-app",
+    /** Turns feedback into GitHub issues. Empty until the relay is online: docs/feedback.md */
+    feedbackRelay: "",
     locale: "en_US",
     keywords: [
         "Offset",

@@ -1,0 +1,19 @@
+name: Report a problem
+description: Something does not work the way it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "This page is public. Please leave out names, amounts and card details."
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you do, and what happened?
+    validations:
+      required: true
+  - type: input
+    id: about
+    attributes:
+      label: Version and device
+      description: "The version is in Offset, under Settings > About."
+      placeholder: "Offset 2.1.0, Android app, Android 15, Pixel 9"

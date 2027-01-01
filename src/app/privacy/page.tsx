@@ -27,6 +27,10 @@ const sections = [
     body: "We do not sell your data, rent your data, or share it with advertisers. Offset uses Google services for sign-in and Firebase services for authentication and database synchronization. These providers process data as needed to provide those services.",
   },
   {
+    title: "Feedback",
+    body: "If you send feedback from Settings, what you write becomes a public issue on GitHub, together with the app version and your device’s model and system. Nothing from your account is added. Please leave out names, amounts, and card details. It passes through a Cloudflare service run by Offset, which counts messages to prevent abuse and does not store your network address.",
+  },
+  {
     title: "Android App",
     body: "The Android app requests internet access to sign in and synchronize your records. If you turn on reminders, it also asks to show notifications. Reminders are scheduled on your device. It does not request access to your contacts, location, camera, microphone, or files as part of the app’s current functionality.",
   },

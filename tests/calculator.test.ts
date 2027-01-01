@@ -12,6 +12,6 @@ test("sums follow the usual order and round to paise", () => {
 
 test("anything that is not a sum is refused, never run", () => {
   for (const text of ["5/0", "2+", "(1", "1..2", "abc", "alert(1)", "1;2"]) {
-    assert.throws(() => evaluateAmountExpression(text), undefined, text);
+    assert.throws(() => evaluateAmountExpression(text), Error, text);
   }
 });

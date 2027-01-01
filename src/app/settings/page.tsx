@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, ChevronRight, CreditCard, Info, SlidersHorizontal, User } from "lucide-react";
+import { Bell, ChevronRight, CreditCard, Info, MessageSquareText, SlidersHorizontal, User } from "lucide-react";
 import { Card, PageTitle } from "../../components/offset-ui";
 import { useAuth } from "../../context/auth-context";
 
@@ -11,6 +11,7 @@ export default function SettingsPage() {
     { href: "/settings/general", title: "Buckets and billing", note: activeCard ? `For ${activeCard.name}` : "Dates and who pays", icon: SlidersHorizontal },
     { href: "/settings/cards", title: "Cards", note: `${cards.length} ${cards.length === 1 ? "card" : "cards"}`, icon: CreditCard },
     { href: "/settings/notifications", title: "Reminders", note: "Before a bill is due", icon: Bell },
+    { href: "/settings/feedback", title: "Send feedback", note: "Report a problem or share an idea", icon: MessageSquareText },
     { href: "/settings/account", title: "Account", note: profile?.email || "Profile and sign-out", icon: User },
     { href: "/settings/about", title: "About", note: "Version, privacy and terms", icon: Info },
   ];
