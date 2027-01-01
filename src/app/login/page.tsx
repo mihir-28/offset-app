@@ -1,17 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Eye, EyeOff, Mail } from "lucide-react";
+import { isSignInWithEmailLink } from "firebase/auth";
+import { Capacitor } from "@capacitor/core";
+import { ArrowLeft, Eye, EyeOff, Mail, MailCheck } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { BrandMark } from "../../components/brand-mark";
 import { LoginStory } from "../../components/login-story";
 import { primaryButton, quietButton, roundButton } from "../../components/offset-ui";
 import { useAuth } from "../../context/auth-context";
-import { isConfigValid } from "../../lib/firebase";
+import { auth, isConfigValid } from "../../lib/firebase";
+import { buildAppLink, recallEmail } from "../../lib/email-link";
 import { cn } from "../../lib/utils";
 
-type Flow = "signin" | "signup" | "reset";
+// "link" confirms the address when an emailed link is opened on another device.
+type Flow = "signin" | "signup" | "reset" | "link";
 type Step = "name" | "email" | "password";
 
 // One question per screen.
@@ -19,22 +23,27 @@ const STEPS: Record<Flow, Step[]> = {
   signin: ["email", "password"],
   signup: ["name", "email", "password"],
   reset: ["email"],
+  link: ["email"],
 };
 const FINISH: Record<Flow, [string, string]> = {
   signin: ["Sign in", "Signing in..."],
   signup: ["Create account", "Creating..."],
   reset: ["Send reset link", "Sending..."],
+  link: ["Sign in", "Signing in..."],
 };
 
 function explain(error: unknown): string {
   switch ((error as { code?: string })?.code) {
     case "auth/invalid-credential":
     case "auth/wrong-password":
-    case "auth/user-not-found": return "That email and password do not match. If you joined with Google, use Google to sign in.";
+    case "auth/user-not-found": return "That email and password do not match. Try again, or sign in with a link or Google.";
     case "auth/email-already-in-use": return "This email already has an account. Sign in, or use Google if you joined that way.";
     case "auth/invalid-email": return "Check the email address.";
     case "auth/weak-password":
     case "auth/password-does-not-meet-requirements": return "Choose a stronger password, with at least 8 characters.";
+    case "auth/invalid-action-code":
+    case "auth/expired-action-code": return "This link has expired or was already used. Ask for a new one.";
+    case "auth/quota-exceeded": return "No more sign-in emails can be sent today. Use your password or Google.";
     case "auth/too-many-requests": return "Too many tries. Wait a few minutes, then try again.";
     case "auth/network-request-failed": return "No connection. Check your internet and try again.";
     case "auth/operation-not-allowed": return "Email sign-in is not switched on yet. Use Google for now.";
@@ -43,7 +52,7 @@ function explain(error: unknown): string {
 }
 
 export default function LoginPage() {
-  const { loginWithGoogle, loginWithEmail, signUpWithEmail, resetPassword } = useAuth();
+  const { loginWithGoogle, loginWithEmail, signUpWithEmail, resetPassword, sendEmailLink, finishEmailLink, appLink, setAppLink } = useAuth();
   const still = useReducedMotion();
   const [flow, setFlow] = useState<Flow | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
@@ -55,11 +64,72 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [sent, setSent] = useState(false);
+  const [link, setLink] = useState<string | null>(null);
+  const [openInApp, setOpenInApp] = useState<string | null>(null);
+
+  const finish = useCallback(async (address: string, signInLink: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      await finishEmailLink(address, signInLink);
+    } catch (err) {
+      console.error("Link sign-in failed:", (err as { code?: string })?.code);
+      const wrongAddress = (err as { code?: string })?.code === "auth/invalid-email";
+      setError(wrongAddress ? "That is not the address the link was sent to." : explain(err));
+      if (!wrongAddress) { setFlow(null); setLink(null); }
+      setLoading(false);
+    }
+  }, [finishEmailLink]);
+
+  const openLink = useCallback((signInLink: string) => {
+    const address = recallEmail();
+    if (address) return void finish(address, signInLink);
+    setLink(signInLink);
+    setFlow("link");
+    setStepIndex(0);
+  }, [finish]);
+
+  // Opened from an email, in a browser.
+  useEffect(() => {
+    if (!isConfigValid || Capacitor.isNativePlatform()) return;
+    const href = window.location.href;
+    if (!isSignInWithEmailLink(auth, href)) return;
+    // The code works once, so keep it out of the history and the address bar.
+    window.history.replaceState(null, "", "/login");
+    const fromApp = new URL(href).searchParams.get("from") === "app" && /android/i.test(navigator.userAgent);
+    queueMicrotask(() => { if (fromApp) setOpenInApp(href); else openLink(href); });
+  }, [openLink]);
+
+  // Handed over to the Android app.
+  useEffect(() => {
+    if (!appLink) return;
+    queueMicrotask(() => {
+      setAppLink(null);
+      if (isSignInWithEmailLink(auth, appLink)) openLink(appLink);
+    });
+  }, [appLink, setAppLink, openLink]);
+
+  const requestLink = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      await sendEmailLink(email);
+      setSent(true);
+    } catch (err) {
+      console.error("Sending the link failed:", (err as { code?: string })?.code);
+      setError(explain(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const go = (nextFlow: Flow | null, nextStep = 0) => {
     setFlow(nextFlow);
     setStepIndex(nextStep);
     setError(null);
     setNotice(null);
+    setSent(false);
   };
 
   const handleGoogle = async () => {
@@ -82,6 +152,7 @@ export default function LoginPage() {
     setError(null);
     setNotice(null);
     if (stepIndex < STEPS[flow].length - 1) return setStepIndex(stepIndex + 1);
+    if (flow === "link") return void (link && await finish(email, link));
     if (flow === "signup" && password.length < 8) return setError("Use at least 8 characters.");
 
     setLoading(true);
@@ -107,9 +178,38 @@ export default function LoginPage() {
     </>
   );
 
+  const screen = "mx-auto flex min-h-[calc(100dvh-var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] w-full max-w-md flex-col px-6 pt-6 pb-[calc(20px+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]";
+
+  if (openInApp) {
+    return (
+      <main className={screen}>
+        <BrandMark className="mt-[12vh] w-28" />
+        <h1 className="display mt-10 text-[40px]">You&apos;re almost in.</h1>
+        <p className="mt-4 text-[17px] text-soft">Finish signing in inside the Offset app.</p>
+        <div className="mt-auto space-y-2 pt-8">
+          <a href={buildAppLink(openInApp)} className={cn(primaryButton, "h-16 bg-brand text-[19px]")}>Open Offset</a>
+          <button onClick={() => { const signInLink = openInApp; setOpenInApp(null); openLink(signInLink); }} className="h-12 w-full text-base font-semibold text-soft">Sign in on this browser instead</button>
+        </div>
+      </main>
+    );
+  }
+
+  if (sent) {
+    return (
+      <main className={screen}>
+        <button onClick={() => setSent(false)} aria-label="Back" className={roundButton}><ArrowLeft className="size-[22px]" /></button>
+        <span className="mt-12 grid size-24 place-items-center rounded-[32px] bg-brand text-ink"><MailCheck className="size-11" /></span>
+        <h1 className="display mt-8 text-[40px]">Check your email</h1>
+        <p role="status" className="mt-4 text-[17px] leading-relaxed text-soft">We sent a sign-in link to <span className="font-semibold wrap-anywhere text-cream">{email}</span>. Open it on this device. It works once.</p>
+        <p className="mt-4 text-[17px] text-soft">Nothing there? Look in your spam folder.</p>
+        <div className="mt-auto pt-8"><button onClick={() => setSent(false)} className={cn(quietButton, "h-16")}>Use password instead</button></div>
+      </main>
+    );
+  }
+
   if (!flow) {
     return (
-      <main className="mx-auto flex min-h-[calc(100dvh-var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] w-full max-w-md flex-col px-6 pt-6 pb-[calc(20px+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]">
+      <main className={screen}>
         <div className="mb-8 flex items-center gap-2.5"><BrandMark className="size-8" /><span className="display text-[22px]">Offset</span></div>
         <h1 className="sr-only">Offset. Know how much of your card bill is really yours.</h1>
         <LoginStory />
@@ -142,14 +242,14 @@ export default function LoginPage() {
   const last = stepIndex === steps.length - 1;
   const questions: Record<Step, { title: string; note?: string }> = {
     name: { title: "What should we call you?" },
-    email: flow === "reset" ? { title: "Forgot your password?", note: "We will email you a link to set a new one." } : { title: "What's your email?" },
+    email: flow === "reset" ? { title: "Forgot your password?", note: "We will email you a link to set a new one." } : flow === "link" ? { title: "Confirm your email", note: "The one your link was sent to." } : { title: "What's your email?" },
     password: flow === "signup" ? { title: "Choose a password", note: "At least 8 characters." } : { title: "Enter your password", note: email },
   };
   const question = questions[step];
   const input = "h-16 min-w-0 flex-1 bg-transparent text-[26px] font-semibold text-cream caret-brand outline-none placeholder:font-normal placeholder:text-zinc-500";
 
   return (
-    <main className="mx-auto flex min-h-[calc(100dvh-var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] w-full max-w-md flex-col px-6 pt-6 pb-[calc(20px+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]">
+    <main className={screen}>
       <div className="grid grid-cols-[48px_1fr_48px] items-center gap-5">
         <button onClick={() => stepIndex > 0 ? go(flow, stepIndex - 1) : flow === "reset" ? go("signin", 1) : go(null)} aria-label="Back" className={roundButton}><ArrowLeft className="size-[22px]" /></button>
         {steps.length > 1 && (
@@ -175,13 +275,18 @@ export default function LoginPage() {
               </>
             )}
           </div>
-          {step === "password" && flow === "signin" && <button type="button" onClick={() => go("reset")} className="mt-3 h-12 text-base font-semibold text-brand">Forgot password?</button>}
+          {step === "password" && flow === "signin" && (
+            <div className="mt-3 flex flex-wrap justify-between gap-x-4">
+              <button type="button" onClick={() => void requestLink()} disabled={loading} className="h-12 text-base font-semibold text-brand">Email me a link instead</button>
+              <button type="button" onClick={() => go("reset")} className="h-12 text-base font-semibold text-soft">Forgot it?</button>
+            </div>
+          )}
           <div className="mt-6 space-y-3">{messages}</div>
         </motion.div>
 
         <div className="mt-auto space-y-2 pt-8">
           <button type="submit" disabled={loading} className={cn(primaryButton, "h-16 bg-brand text-[19px]")}>{last ? FINISH[flow][loading ? 1 : 0] : "Continue"}</button>
-          {flow !== "reset" && <button type="button" onClick={() => go(flow === "signin" ? "signup" : "signin")} className="h-12 w-full text-base text-soft">{flow === "signin" ? "New here? " : "Already have an account? "}<span className="font-semibold text-cream">{flow === "signin" ? "Create an account" : "Sign in"}</span></button>}
+          {(flow === "signin" || flow === "signup") && <button type="button" onClick={() => go(flow === "signin" ? "signup" : "signin")} className="h-12 w-full text-base text-soft">{flow === "signin" ? "New here? " : "Already have an account? "}<span className="font-semibold text-cream">{flow === "signin" ? "Create an account" : "Sign in"}</span></button>}
         </div>
       </form>
     </main>

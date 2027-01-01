@@ -6,6 +6,8 @@ import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
   sendPasswordResetEmail,
+  sendSignInLinkToEmail,
+  signInWithEmailLink,
   signInWithEmailAndPassword,
   updateProfile,
   signInWithCredential,
@@ -21,6 +23,8 @@ import { collection, deleteDoc, doc, getDoc, getDocs, limit, query, serverTimest
 import { auth, db, isConfigValid } from "../lib/firebase";
 import { CardData, createCard, DEFAULT_BUCKETS, ensureCardNotificationMetadata, getCards, migrateCardsAndCycles, migrateLegacyPlaintextData, migrateUserDataToCard, rebuildStaleCycles, updateCard } from "../lib/db-helpers";
 import { setDoc } from "../lib/firestore-write";
+import { forgetEmail, rememberEmail } from "../lib/email-link";
+import { siteConfig } from "../lib/siteConfig";
 import { clearScheduledReminders, syncReminders } from "../lib/local-reminders";
 
 export interface UserProfile {
@@ -42,6 +46,11 @@ interface AuthContextType {
   loginWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
+  sendEmailLink: (email: string) => Promise<void>;
+  finishEmailLink: (email: string, link: string) => Promise<void>;
+  /** A sign-in link handed to the Android app, waiting for the login screen. */
+  appLink: string | null;
+  setAppLink: (link: string | null) => void;
   logout: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   updateBuckets: (newBuckets: string[]) => Promise<void>;
@@ -90,6 +99,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(isConfigValid);
   const [cards, setCards] = useState<CardData[]>([]);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
+  const [appLink, setAppLink] = useState<string | null>(null);
   // Sign-up fires the auth listener before the new account has its display name.
   const signUpName = useRef("");
 
@@ -233,6 +243,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const resetPassword = (email: string) => sendPasswordResetEmail(auth, email.trim());
 
+  const sendEmailLink = async (email: string) => {
+    const native = Capacitor.isNativePlatform();
+    await sendSignInLinkToEmail(auth, email.trim(), {
+      // The app runs on its own local address, so its links go through the website.
+      url: native ? `${siteConfig.url}/login?from=app` : `${window.location.origin}/login`,
+      handleCodeInApp: true,
+    });
+    rememberEmail(email.trim());
+  };
+
+  const finishEmailLink = async (email: string, link: string) => {
+    await signInWithEmailLink(auth, email.trim(), link);
+    forgetEmail();
+  };
+
   const logout = async () => {
     setLoading(true);
     try {
@@ -311,6 +336,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginWithEmail,
         signUpWithEmail,
         resetPassword,
+        sendEmailLink,
+        finishEmailLink,
+        appLink,
+        setAppLink,
         logout,
         deleteAccount,
         updateBuckets,

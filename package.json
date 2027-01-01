@@ -13,7 +13,7 @@
     "android": "npx cap open android",
     "import-data": "npx tsx scripts/import-excel.ts",
     "send-billing-reminders": "tsx src/jobs/send-billing-reminders.ts",
-    "test": "tsx --test tests/unit.test.ts tests/bills.test.ts",
+    "test": "tsx --test tests/unit.test.ts tests/bills.test.ts tests/email-link.test.ts",
     "test:emulator": "firebase emulators:exec --only firestore --project demo-offset \"tsx --test tests/emulator.test.ts\""
   },
   "dependencies": {

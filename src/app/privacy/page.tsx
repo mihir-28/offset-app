@@ -8,7 +8,7 @@ const sections = [
   },
   {
     title: "Account Sign-In",
-    body: "You sign in with Google, or with an email address and password, so Offset can keep your records connected to your account. We receive your name, email address, and account identifier, plus your profile photo if you use Google, to identify your account and show it inside the app. Passwords are handled by Firebase Authentication. Offset never sees or stores them.",
+    body: "You sign in with Google, with an email address and password, or with a link we email you, so Offset can keep your records connected to your account. We receive your name, email address, and account identifier, plus your profile photo if you use Google, to identify your account and show it inside the app. Passwords are handled by Firebase Authentication. Offset never sees or stores them.",
   },
   {
     title: "What Data Is Saved",

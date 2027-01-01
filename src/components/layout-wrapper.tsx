@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
@@ -12,10 +12,13 @@ import { BrandLoader } from "./brand-mark";
 import { BillsProvider } from "../context/bills-context";
 import { CardSetupDialog } from "./card-setup-dialog";
 import { ConfirmHost } from "./confirm-dialog";
+import { readAppLink } from "../lib/email-link";
+import { siteConfig } from "../lib/siteConfig";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
 export default function LayoutWrapper({ children }: { children: React.ReactNode }) {
-  const { user, loading, cards } = useAuth();
+  const { user, loading, cards, setAppLink } = useAuth();
+  const handledLink = useRef<string | null>(null);
   const router = useRouter();
   const pathname = usePathname();
   const isPublicRoute = pathname === "/login" || pathname === "/privacy" || pathname === "/terms" || pathname === "/data-deletion";
@@ -38,6 +41,15 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
     const shortcutPaths = new Set(["/add", "/transactions", "/statements", "/settings"]);
     const openShortcutPath = (url?: string) => {
       if (!url) return;
+      const signInLink = readAppLink(url, siteConfig.url);
+      if (signInLink) {
+        // Android keeps returning the launch address, so each link is used only once.
+        if (handledLink.current !== signInLink) {
+          handledLink.current = signInLink;
+          setAppLink(signInLink);
+        }
+        return;
+      }
       try {
         const path = new URL(url).pathname;
         if (shortcutPaths.has(path) && path !== pathname) {
@@ -63,7 +75,7 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
       disposed = true;
       removeListener?.();
     };
-  }, [pathname, router]);
+  }, [pathname, router, setAppLink]);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
